@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { openMemoryDb } from './memoryDb';
+import { migrate } from './migrate';
+import {
+  addEntry,
+  addTemplateEntries,
+  copyDay,
+  createCustomFood,
+  entriesOfDate,
+  goalsForDate,
+  getFood,
+  listTemplates,
+  restoreEntry,
+  searchFoods,
+  sinkTemplates,
+  softDeleteEntry,
+  updateEntryGrams,
+} from './repo';
+import { aggregate } from '../domain/nutrition';
+import { snapshotOfEntry } from './repo';
+
+async function fresh() {
+  const db = openMemoryDb();
+  await migrate(db);
+  return db;
+}
+
+const DAY = '2026-12-26';
+
+describe('记餐闭环（M1 仓储层）', () => {
+  it('自建食物可搜到，入账后带着快照', async () => {
+    const db = await fresh();
+    const id = await createCustomFood(db, {
+      name: '食堂番茄炒蛋',
+      category: 'composite_dish',
+      kcal_100: 120,
+      protein_100: 7,
+      fat_100: 8,
+      carb_100: 4,
+      fiber_100: 1,
+      sodium_100: 400,
+    });
+
+    const hits = await searchFoods(db, '番茄');
+    expect(hits.map((h) => h.id)).toContain(id);
+
+    const food = await getFood(db, id);
+    expect(food).not.toBeNull();
+    if (!food) return;
+    const entryId = await addEntry(db, { food, grams: 200, localDate: DAY, mealType: 'lunch' });
+
+    const entries = await entriesOfDate(db, DAY);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.id).toBe(entryId);
+    expect(entries[0]?.snap_kcal_100).toBe(120);
+    expect(entries[0]?.food_name_snapshot).toBe('食堂番茄炒蛋');
+
+    const agg = aggregate(entries.map((e) => ({ snapshot: snapshotOfEntry(e), grams: e.grams })));
+    expect(agg.totals.kcal).toBeCloseTo(240, 6);
+    expect(agg.totals.sodium).toBeCloseTo(800, 6);
+    await db.close();
+  });
+
+  it('未知营养不被补 0：汇总给 null，覆盖率下降', async () => {
+    const db = await fresh();
+    const id = await createCustomFood(db, {
+      name: '未知菜',
+      category: 'other',
+      kcal_100: 80,
+      protein_100: null,
+      fat_100: null,
+      carb_100: null,
+      fiber_100: null,
+      sodium_100: null,
+    });
+    const food = await getFood(db, id);
+    if (!food) throw new Error('没建出来');
+    await addEntry(db, { food, grams: 100, localDate: DAY, mealType: 'dinner' });
+    const entries = await entriesOfDate(db, DAY);
+    const agg = aggregate(entries.map((e) => ({ snapshot: snapshotOfEntry(e), grams: e.grams })));
+    expect(agg.totals.kcal).toBeCloseTo(80, 6);
+    expect(agg.totals.protein).toBeNull();
+    expect(agg.coverage.known.protein).toBe(0);
+    await db.close();
+  });
+
+  it('改克数不改快照；删除可撤销', async () => {
+    const db = await fresh();
+    const id = await createCustomFood(db, {
+      name: '米饭',
+      category: 'grain_potato',
+      kcal_100: 116,
+      protein_100: 2.6,
+      fat_100: 0.3,
+      carb_100: 25.9,
+      fiber_100: 0.3,
+      sodium_100: 2,
+    });
+    const food = await getFood(db, id);
+    if (!food) throw new Error('没建出来');
+    const entryId = await addEntry(db, { food, grams: 150, localDate: DAY, mealType: 'lunch' });
+
+    await updateEntryGrams(db, entryId, 300);
+    const after = await entriesOfDate(db, DAY);
+    expect(after[0]?.grams).toBe(300);
+    expect(after[0]?.snap_kcal_100).toBe(116);
+
+    await softDeleteEntry(db, entryId);
+    expect(await entriesOfDate(db, DAY)).toHaveLength(0);
+    await restoreEntry(db, entryId);
+    expect(await entriesOfDate(db, DAY)).toHaveLength(1);
+    await db.close();
+  });
+
+  it('复制昨天沿用快照，且标估算', async () => {
+    const db = await fresh();
+    const id = await createCustomFood(db, {
+      name: '凉拌黄瓜',
+      category: 'vegetable',
+      kcal_100: 30,
+      protein_100: 1,
+      fat_100: 2,
+      carb_100: 3,
+      fiber_100: 1,
+      sodium_100: 300,
+    });
+    const food = await getFood(db, id);
+    if (!food) throw new Error('没建出来');
+    await addEntry(db, { food, grams: 120, localDate: '2026-12-25', mealType: 'dinner' });
+
+    const n = await copyDay(db, '2026-12-25', DAY);
+    expect(n).toBe(1);
+    const copied = await entriesOfDate(db, DAY);
+    expect(copied[0]?.origin).toBe('estimated');
+    expect(copied[0]?.snap_kcal_100).toBe(30);
+    expect(copied[0]?.grams).toBe(120);
+    await db.close();
+  });
+
+  it('常吃：7 天内同名同餐次 ≥2 次自动沉淀，可一键记入', async () => {
+    const db = await fresh();
+    const id = await createCustomFood(db, {
+      name: '鸡蛋',
+      category: 'egg',
+      kcal_100: 144,
+      protein_100: 13.3,
+      fat_100: 8.8,
+      carb_100: 2.8,
+      fiber_100: null,
+      sodium_100: 131,
+    });
+    const food = await getFood(db, id);
+    if (!food) throw new Error('没建出来');
+    await addEntry(db, { food, grams: 50, localDate: '2026-12-24', mealType: 'breakfast' });
+    await addEntry(db, { food, grams: 60, localDate: '2026-12-25', mealType: 'breakfast' });
+
+    await sinkTemplates(db, DAY);
+    const templates = await listTemplates(db);
+    expect(templates).toHaveLength(1);
+    expect(templates[0]?.name).toBe('鸡蛋');
+
+    const added = await addTemplateEntries(db, templates[0]?.id ?? '', '2026-12-27');
+    expect(added).toBe(1);
+    const entries = await entriesOfDate(db, '2026-12-27');
+    expect(entries[0]?.meal_type).toBe('breakfast');
+    expect(entries[0]?.origin).toBe('estimated');
+    await db.close();
+  });
+
+  it('目标：没有自定义时落一行默认，取到 2150 / 1940–2370', async () => {
+    const db = await fresh();
+    const goals = await goalsForDate(db, DAY);
+    expect(goals.kcal).toBe(2150);
+    expect(goals.kcalLow).toBe(1940);
+    expect(goals.kcalHigh).toBe(2370);
+    const again = await goalsForDate(db, DAY);
+    expect(again.kcal).toBe(2150);
+    const rows = await db.all('SELECT * FROM goals');
+    expect(rows).toHaveLength(1);
+    await db.close();
+  });
+});

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
+import { Capacitor } from '@capacitor/core';
 import { currentRoute, onRouteChange, type RouteKey } from './router';
+import { boot, markUnsupported, state } from './state/app';
 import { Dock } from './ui/Dock';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Today } from './pages/Today';
@@ -24,10 +26,20 @@ export function App() {
 
   useEffect(() => onRouteChange((r) => setRoute(r.key)), []);
 
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) {
+      markUnsupported('浏览器没有本地 SQLite');
+      return;
+    }
+    void boot(async () => {
+      const { openDeviceDb } = await import('./db/capDb');
+      return openDeviceDb({ database: 'nutriledger', encrypted: false });
+    });
+  }, []);
+
   const View = VIEWS[route];
   return (
     <>
-      {/* 不用 key 强制重挂：草稿/篮子等页面状态不能因为切页丢掉 */}
       <main>
         <ErrorBoundary>
           <View />
@@ -37,3 +49,5 @@ export function App() {
     </>
   );
 }
+
+export { state };

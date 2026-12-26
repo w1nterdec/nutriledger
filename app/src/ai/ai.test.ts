@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { parseAiResult, pickGrams } from './contract';
+import { checkEndpoint, identifyMeal, type FetchLike } from './openaiCompat';
+
+describe('AI 契约', () => {
+  it('夹带营养数字：丢弃这些字段，条目保留、流程继续', () => {
+    const parsed = parseAiResult({
+      items: [
+        {
+          name: '番茄炒蛋',
+          grams_low: 150,
+          grams_high: 220,
+          confidence: 'medium',
+          kcal: 320,
+          protein: 12,
+          fat_g: 20,
+          sodium_mg: 800,
+        },
+      ],
+    });
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.dropped.sort()).toEqual(['fat_g', 'kcal', 'protein', 'sodium_mg'].sort());
+    expect(parsed.items[0]?.gramsLow).toBe(150);
+    expect(parsed.items[0]?.gramsHigh).toBe(220);
+  });
+
+  it('置信只出三档：模型自报百分比被归并、不展示原始值', () => {
+    const parsed = parseAiResult({
+      items: [
+        { name: 'A', grams_range: [100, 120], confidence: '92%' },
+        { name: 'B', grams_range: [100, 120], confidence: 0.3 },
+        { name: 'C', grams_range: [100, 120] },
+      ],
+    });
+    expect(parsed.items.map((i) => i.confidence)).toEqual(['high', 'low', 'medium']);
+  });
+
+  it('缺名或克数的条目被跳过并记录，不编造', () => {
+    const parsed = parseAiResult({
+      items: [{ grams_low: 10, grams_high: 20 }, { name: '米饭', grams_low: 100, grams_high: 180 }],
+    });
+    expect(parsed.items).toHaveLength(1);
+    expect(parsed.skipped.length).toBe(1);
+  });
+
+  it('默认克数取区间中位偏上', () => {
+    expect(pickGrams(100, 200)).toBe(160);
+    expect(pickGrams(0, 100)).toBe(60);
+    expect(pickGrams(-10, 50)).toBe(30);
+  });
+});
+
+describe('端点与调用约束', () => {
+  it('只允许 https、不允许内嵌凭据', () => {
+    expect(checkEndpoint('https://api.example.com/v1/chat').ok).toBe(true);
+    expect(checkEndpoint('http://api.example.com/v1/chat').ok).toBe(false);
+    expect(checkEndpoint('https://user:pw@api.example.com/v1').ok).toBe(false);
+  });
+
+  it('没有 Key 时不发请求', async () => {
+    let called = 0;
+    const fetchImpl: FetchLike = async () => {
+      called += 1;
+      return new Response('{}');
+    };
+    const result = await identifyMeal({ fetchImpl }, { endpoint: 'https://x.example/v1', model: 'm', apiKey: '' }, 'data:image/jpeg;base64,AA');
+    expect(result.failure).toBe('no_key');
+    expect(called).toBe(0);
+  });
+
+  it('成功返回时丢弃营养字段、克数区间可确认', async () => {
+    const fetchImpl: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  items: [{ name: '米饭', grams_low: 100, grams_high: 180, kcal: 200, protein: 5 }],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+
+    const result = await identifyMeal(
+      { fetchImpl },
+      { endpoint: 'https://api.example.com/v1/chat/completions', model: 'm', apiKey: 'k' },
+      'data:image/jpeg;base64,AA',
+    );
+    expect(result.ok).toBe(true);
+    expect(result.items[0]?.name).toBe('米饭');
+    expect(result.dropped.sort()).toEqual(['kcal', 'protein'].sort());
+  });
+
+  it('401 / 超时 / 返回不可解析都降级，不抛异常', async () => {
+    const unauthorized: FetchLike = async () => new Response('{}', { status: 401 });
+    const r1 = await identifyMeal({ fetchImpl: unauthorized }, { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k' }, 'data:image/jpeg;base64,AA');
+    expect(r1.failure).toBe('no_key');
+
+    const hanging: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    const r2 = await identifyMeal(
+      { fetchImpl: hanging },
+      { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k', timeoutMs: 20 },
+      'data:image/jpeg;base64,AA',
+    );
+    expect(r2.failure).toBe('timeout');
+
+    const garbage: FetchLike = async () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: 'not json' } }] }), { status: 200 });
+    const r3 = await identifyMeal({ fetchImpl: garbage }, { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k' }, 'data:image/jpeg;base64,AA');
+    expect(r3.failure).toBe('parse');
+  });
+
+  it('换端点主机必须重新确认（绑定主机不符即拒绝）', async () => {
+    let called = 0;
+    const fetchImpl: FetchLike = async () => {
+      called += 1;
+      return new Response('{}');
+    };
+    const result = await identifyMeal(
+      { fetchImpl },
+      { endpoint: 'https://other.example/v1', model: 'm', apiKey: 'k', boundHost: 'api.example.com' },
+      'data:image/jpeg;base64,AA',
+    );
+    expect(result.failure).toBe('http');
+    expect(called).toBe(0);
+  });
+});
