@@ -38,3 +38,8 @@ Android 优先的营养记录 app（当前阶段：文档与设计稿已定版�
 - `app/` — Capacitor + TypeScript + Vite + Preact 应用；`pnpm dev|build|cap:sync`，Android 构建见 `app/README.md`。
 - 包名 `com.local.nutrition` 为占位，Release 前与产品名一起定死。
 - Android SDK：`D:\Android\Sdk`（写入 `app/android/local.properties`，不入库）。
+
+## 仓库
+
+- GitHub：https://github.com/w1nterdec/nutriledger（public，默认分支 `main`）
+- 目录：`docs/` 文档与设计稿（`docs/archive/` 为已废稿）、`app/` 应用代码
