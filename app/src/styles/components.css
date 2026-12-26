@@ -1,0 +1,175 @@
+/* ---------- Dock（浮起岛） ---------- */
+.dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  box-shadow: var(--sh-2);
+  z-index: 20;
+}
+
+.dock__item {
+  min-width: var(--hit);
+  min-height: var(--hit);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: var(--fs-cap);
+  letter-spacing: var(--ls2);
+  color: var(--muted);
+  border-radius: var(--r-full);
+  transition: color 160ms ease;
+}
+
+.dock__dot {
+  width: 3px;
+  height: 3px;
+  border-radius: var(--r-full);
+  background: var(--faint);
+  transition: background 160ms ease, opacity 160ms ease;
+  opacity: 0;
+}
+
+.dock__item.is-active {
+  color: var(--green);
+  /* 选中：颜色 + 形状双编码 */
+}
+.dock__item.is-active .dock__dot {
+  background: var(--green);
+  opacity: 1;
+}
+
+.dock__primary {
+  width: var(--hit);
+  height: var(--hit);
+  margin: 0 var(--sp-1);
+  border-radius: var(--r-full);
+  background: var(--green);
+  color: var(--card);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--sh-1);
+}
+
+.dock__plus {
+  font-size: 22px;
+  line-height: 0;
+  display: block;
+  margin-top: -1px;
+  /* 弹簧只给手感：旋转 45° */
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dock__primary.is-open .dock__plus {
+  transform: rotate(45deg);
+}
+
+/* ---------- 热量环 ---------- */
+.ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.ring svg {
+  position: absolute;
+  inset: 0;
+}
+
+.ring__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  line-height: 1;
+}
+
+.ring__flag {
+  position: absolute;
+  bottom: var(--sp-2);
+  color: var(--clay);
+}
+
+/* ---------- 宏量条 ---------- */
+.macro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.macro__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.macro__track {
+  height: 8px;
+  border-radius: var(--r-2);
+  background: var(--track);
+  overflow: hidden;
+}
+
+.macro__fill {
+  height: 100%;
+  border-radius: var(--r-2);
+  transition: width 240ms ease;
+}
+
+/* ---------- 餐次 ---------- */
+.meal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: var(--sp-3) var(--sp-4);
+  margin-bottom: var(--sp-2);
+}
+
+/* ---------- 列表项 ---------- */
+.entry-list {
+  border-top: 1px solid var(--line);
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: var(--hit);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--line2);
+}
+
+.entry:last-child {
+  border-bottom: none;
+}
+
+/* ---------- 搜索框 ---------- */
+.search {
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--sp-4);
+  font: inherit;
+  font-size: var(--fs-list);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+}
+
+.search::placeholder {
+  color: var(--faint);
+}
+
+.search:disabled {
+  opacity: 0.7;
+}

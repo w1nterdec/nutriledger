@@ -1,0 +1,74 @@
+/* 设计令牌 — 来源：设计稿-v3-奶油宋体.html + 功能优化清单-v3.md §四
+   九档字号、四档字距、六档间距、六档圆角，不新增档位。 */
+:root {
+  /* 底色 */
+  --page: #e7dfcd;
+  --paper: #faf6ec;
+  --card: #fffdf7;
+
+  /* 文字 */
+  --ink: #27251f;
+  --muted: #6f6653; /* 对纸面 5.26:1（计算值） */
+  --faint: #b3a98f; /* 仅装饰，禁作文字色 */
+
+  /* 线与轨道 */
+  --line: #e4dcc8;
+  --line2: #efe8d6;
+  --track: #d8cca9;
+
+  /* 绿家族：蛋白=深绿 碳水=中绿 脂肪=浅绿 */
+  --green: #365f47;
+  --carb: #74917a;
+  --fat: #a9bca4;
+
+  /* 状态色（必带文字/形状，不单靠颜色） */
+  --gold: #96622e;
+  --clay: #a35a33;
+  --gold-bg: #fbf3e4;
+  --green-bg: #edf2ea;
+
+  /* 字体 */
+  --serif: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif;
+  --sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei',
+    'Noto Sans CJK SC', sans-serif;
+
+  /* 九档字号 */
+  --fs-cap: 12px;
+  --fs-meta: 13px;
+  --fs-body: 14px;
+  --fs-list: 15px;
+  --fs-sec: 16px;
+  --fs-kcal: 17px;
+  --fs-total: 20px;
+  --fs-title: 27px;
+  --fs-hero: 34px;
+
+  /* 四档字距 */
+  --ls0: 0;
+  --ls1: 0.03em;
+  --ls2: 0.14em;
+  --ls3: 0.22em;
+
+  /* 间距六档 */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+
+  /* 圆角六档 */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-3: 12px;
+  --r-4: 16px;
+  --r-5: 20px;
+  --r-full: 999px;
+
+  /* 阴影两档：只给浮起层 */
+  --sh-1: 0 1px 2px rgba(39, 37, 31, 0.06);
+  --sh-2: 0 8px 24px rgba(39, 37, 31, 0.12);
+
+  /* 热区 */
+  --hit: 44px;
+}

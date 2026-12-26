@@ -32,3 +32,9 @@ Android 优先的营养记录 app（当前阶段：只有文档与设计稿，�
 - 改数字必须回写所有相关文档并保持跨文档一致，改完做一次跨文档对账（口径见 `监督核查.md` §三）。
 - 估算与未实测项必须显式标「未验证 / 估算」，不许当结论。
 - 设计稿 `设计稿-v3-奶油宋体.html` 的美学令牌是唯一配色与字号来源，新页面从这里取值。
+
+## 代码目录
+
+- `app/` — Capacitor + TypeScript + Vite + Preact 应用；`pnpm dev|build|cap:sync`，Android 构建见 `app/README.md`。
+- 包名 `com.local.nutrition` 为占位，Release 前与产品名一起定死。
+- Android SDK：`D:\Android\Sdk`（写入 `app/android/local.properties`，不入库）。

@@ -9,8 +9,10 @@ out/
 *.apk
 *.aab
 android/.gradle/
+android/build/
 android/app/build/
 android/local.properties
+android/app/src/main/assets/public/
 ios/App/Pods/
 
 # env / secrets
