@@ -34,7 +34,8 @@ export function Analysis() {
             coverage: agg.coverage,
             meals: [...new Set(dayEntries.map((e) => e.meal_type))] as MealType[],
           });
-          bars.push({ date, kcal: agg.totals.kcal });
+          // 没有记录的日子显示「—」，不显示 0（不做热量审判）
+          bars.push({ date, kcal: dayEntries.length === 0 ? null : agg.totals.kcal });
         }
 
         const estimated = entries.filter((e) => e.origin === 'estimated').length;

@@ -15,17 +15,20 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
     "cap:sync": "tsc --noEmit && vite build && cap sync android",
-    "seed": "tsx tools/seed/build.ts"
+    "seed": "tsx tools/seed/build.ts",
+    "predev": "node scripts/copy-wasm.mjs"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "8.1.1",
     "@capacitor/android": "8.7.2",
     "@capacitor/core": "8.7.2",
-    "preact": "11.3.0"
+    "preact": "11.3.0",
+    "sql.js": "1.17.0"
   },
   "devDependencies": {
     "@capacitor/cli": "8.7.2",
     "@types/node": "24.19.5",
+    "@types/sql.js": "1.16.1",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
     "vite": "8.4.6",

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Capacitor } from '@capacitor/core';
 import { currentRoute, onRouteChange, type RouteKey } from './router';
-import { boot, markUnsupported, state } from './state/app';
+import { boot, state } from './state/app';
 import { Dock } from './ui/Dock';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Today } from './pages/Today';
@@ -27,13 +27,15 @@ export function App() {
   useEffect(() => onRouteChange((r) => setRoute(r.key)), []);
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) {
-      markUnsupported('浏览器没有本地 SQLite');
-      return;
-    }
     void boot(async () => {
-      const { openDeviceDb } = await import('./db/capDb');
-      return openDeviceDb({ database: 'nutriledger', encrypted: false });
+      const { openDeviceDb, openWebDb } = await import('./db/capDb');
+      if (Capacitor.isNativePlatform()) {
+        return openDeviceDb({ database: 'nutriledger', encrypted: false });
+      }
+      const opened = await openWebDb({ database: 'nutriledger', encrypted: false });
+      // Web 预览/E2E 调试口：只读查询，便于自动化验收；原生包不挂
+      (window as unknown as { __nutriDb?: unknown }).__nutriDb = opened.db;
+      return opened;
     });
   }, []);
 
