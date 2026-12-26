@@ -82,7 +82,7 @@ export function SelfCheck() {
       <p class="note">
         {native
           ? '本机跑的是原生 SQLite：下面每项都直接读写数据库。'
-          : '浏览器里跑的是内存库，只验证流程，不代表真机结果。'}
+          : '浏览器里没有原生 SQLite，这一页只会报「打开失败」——真机结果才算数。'}
       </p>
 
       <div class="search-input" style="margin-top:var(--sp-3)">
