@@ -1,19 +1,21 @@
 export function Diary() {
   return (
-    <div class="page stack">
-      <header class="page-head">
+    <div class="page">
+      <div class="title-row">
         <div>
           <div class="eyebrow">回看与补记</div>
           <h1 class="title">日记</h1>
         </div>
-      </header>
+      </div>
+      <div class="rule" />
 
-      <section class="card">
-        <p class="meta" style="margin:0">
-          月历与日记列表 <span class="todo">M1 T1.4 未实现</span>
-        </p>
-        <p class="empty">还没有记录</p>
-      </section>
+      <div class="sec">
+        <h2>月历</h2>
+        <span>
+          点日期回看 <span class="todo">待 M1</span>
+        </span>
+      </div>
+      <p class="empty">还没有记录。</p>
     </div>
   );
 }

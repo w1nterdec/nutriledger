@@ -1,158 +1,421 @@
-/* ---------- Dock（浮起岛） ---------- */
-.dock {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
+/* 全部尺寸与色值取自 设计稿-v3-奶油宋体.html；档外值不外扩 */
+
+/* ═════════ 热量环（F1·今日，112px） ═════════ */
+.ringwrap {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r-full);
-  box-shadow: var(--sh-2);
-  z-index: 20;
+  gap: var(--sp-5);
+  margin-top: var(--sp-2);
 }
 
-.dock__item {
-  min-width: var(--hit);
-  min-height: var(--hit);
+.ringbox {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex: none;
+}
+
+.ringbox svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ring-c {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--sp-1);
+}
+
+.ring-c b {
+  font-family: var(--serif);
+  font-size: var(--fs-hero);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.ring-c b .yue {
+  font-size: var(--fs-sec);
+  margin-right: var(--sp-1);
+}
+
+.ring-c span {
   font-size: var(--fs-cap);
-  letter-spacing: var(--ls2);
+  letter-spacing: var(--ls1);
   color: var(--muted);
-  border-radius: var(--r-full);
-  transition: color 160ms ease;
+  margin-top: var(--sp-1);
+  line-height: 1.5;
 }
 
-.dock__dot {
-  width: 3px;
-  height: 3px;
-  border-radius: var(--r-full);
-  background: var(--faint);
-  transition: background 160ms ease, opacity 160ms ease;
-  opacity: 0;
+/* 环右侧的三行说明 */
+.kv {
+  flex: 1;
+  min-width: 0;
 }
 
-.dock__item.is-active {
-  color: var(--green);
-  /* 选中：颜色 + 形状双编码 */
-}
-.dock__item.is-active .dock__dot {
-  background: var(--green);
-  opacity: 1;
-}
-
-.dock__primary {
-  min-width: calc(var(--hit) + var(--sp-4));
-  min-height: var(--hit);
-  margin: 0 var(--sp-1);
-  padding: 0 var(--sp-3);
-  border-radius: var(--r-full);
-  background: var(--green);
-  color: var(--card);
+.kv div {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  box-shadow: var(--sh-1);
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line2);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  letter-spacing: var(--ls1);
+  line-height: 1.5;
+}
+
+.kv div:last-child {
+  border-bottom: 0;
+}
+
+.kv b {
+  font-size: var(--fs-list);
+  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
-.dock__plus {
-  font-size: var(--fs-kcal);
-  line-height: 1;
-  display: block;
-}
-
-.dock__plus-label {
-  font-size: var(--fs-cap);
-  letter-spacing: var(--ls2);
-  color: var(--card);
-  line-height: 1.1;
-}
-
-/* ---------- 热量环 ---------- */
-.ring {
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-
-.ring svg {
-  position: absolute;
-  inset: 0;
-}
-
-.ring__label {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-1);
-  line-height: 1;
-  text-align: center;
-}
-
-.ring__empty {
-  font-family: var(--serif);
-  font-size: var(--fs-sec);
-  letter-spacing: var(--ls2);
-  color: var(--muted);
-}
-
-.ring__flag {
-  position: absolute;
-  bottom: var(--sp-2);
+/* 偏多标记：陶土色 + 文字，双编码 */
+.kv b.more {
   color: var(--clay);
 }
 
-/* ---------- 宏量条 ---------- */
-.macro {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
+/* ═════════ 宏量三列 ═════════ */
+.macros3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+  margin-top: var(--sp-4);
 }
 
-.macro__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+.macros3 .lab {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  letter-spacing: var(--ls1);
+  line-height: 1.5;
 }
 
-.macro__track {
+.macros3 .val {
+  font-size: var(--fs-kcal);
+  font-weight: 600;
+  line-height: 1.4;
+  margin: var(--sp-1) 0 var(--sp-2);
+}
+
+.macros3 .val .goal {
+  font-size: var(--fs-cap);
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.bar {
   height: 8px;
-  border-radius: var(--r-2);
+  border-radius: var(--r-full);
   background: var(--track);
   overflow: hidden;
 }
 
-.macro__fill {
+.bar i {
+  display: block;
   height: 100%;
-  border-radius: var(--r-2);
-  transition: width 240ms ease;
+  border-radius: var(--r-full);
+  transform-origin: left center;
 }
 
-/* ---------- 餐次 ---------- */
-.meal {
+/* ═════════ 常吃 ═════════ */
+.combo {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-3) 0;
+  padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--line2);
 }
 
-.meal:last-of-type {
-  border-bottom: none;
+.combo:last-of-type {
+  border-bottom: 0;
 }
 
-/* ---------- 列表项 ---------- */
+.combo .body {
+  flex: 1;
+  min-width: 0;
+}
+
+.combo .n {
+  font-size: var(--fs-list);
+  font-weight: 600;
+  letter-spacing: var(--ls1);
+  line-height: 1.5;
+}
+
+.combo .d {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  margin-top: var(--sp-1);
+  line-height: 1.6;
+  letter-spacing: var(--ls1);
+}
+
+.record-btn {
+  flex: none;
+  min-height: var(--hit);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-full);
+  background: var(--green);
+  color: #fffdf7;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  letter-spacing: var(--ls2);
+  line-height: 1.4;
+}
+
+.record-btn:active {
+  transform: scale(0.96);
+}
+
+.record-btn:disabled {
+  background: var(--green-bg);
+  color: var(--green);
+  font-weight: 400;
+}
+
+/* ═════════ 餐次行 ═════════ */
+.meal {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--line2);
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+
+.meal:last-of-type {
+  border-bottom: 0;
+}
+
+.meal time {
+  font-size: var(--fs-cap);
+  color: var(--muted);
+  letter-spacing: var(--ls1);
+  width: 40px;
+  flex: none;
+  line-height: 1.5;
+}
+
+.meal .body {
+  flex: 1;
+  min-width: 0;
+}
+
+.meal .n {
+  font-family: var(--serif);
+  font-size: var(--fs-sec);
+  font-weight: 600;
+  letter-spacing: var(--ls2);
+  line-height: 1.4;
+}
+
+.meal .d {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  margin-top: var(--sp-1);
+  line-height: 1.6;
+  letter-spacing: var(--ls1);
+}
+
+.meal .k {
+  font-size: var(--fs-kcal);
+  font-weight: 600;
+  text-align: right;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.meal.empty .n {
+  color: var(--muted);
+}
+
+.add-meal {
+  flex: none;
+  min-height: var(--hit);
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-full);
+  border: 1px solid var(--green);
+  color: var(--green);
+  background: var(--card);
+  font-size: var(--fs-body);
+  font-weight: 600;
+  letter-spacing: var(--ls1);
+  line-height: 1.4;
+}
+
+.add-meal:active {
+  transform: scale(0.96);
+}
+
+/* ═════════ 标签 ═════════ */
+.tag {
+  display: inline-block;
+  font-size: var(--fs-cap);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-full);
+  letter-spacing: var(--ls1);
+  background: var(--green-bg);
+  color: var(--green);
+  vertical-align: 2px;
+  margin-left: var(--sp-2);
+  white-space: nowrap;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+.tag.est {
+  background: var(--gold-bg);
+  color: var(--gold);
+}
+
+/* ═════════ 岛式导航（深色胶囊 + 滑动胶囊） ═════════ */
+.dock {
+  position: fixed;
+  left: var(--sp-5);
+  right: var(--sp-5);
+  bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
+  height: 64px;
+  z-index: 20;
+  background: rgba(39, 37, 31, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(250, 246, 236, 0.22);
+  border-radius: var(--r-full);
+  box-shadow: var(--sh-2);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.dock__pill {
+  position: absolute;
+  top: 8px;
+  width: 52px;
+  height: 48px;
+  border-radius: var(--r-full);
+  background: var(--paper);
+  z-index: 0;
+  /* 弹簧只给手感 */
+  transition: left 340ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  left: calc(10% - 26px);
+}
+
+.dock__item,
+.dock__plus {
+  position: relative;
+  z-index: 1;
+  color: #c9c0aa;
+  font-size: var(--fs-cap);
+  letter-spacing: var(--ls2);
+  text-indent: var(--ls2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-1);
+  line-height: 1.3;
+  min-height: var(--hit);
+}
+
+.dock__item svg,
+.dock__plus svg {
+  display: block;
+}
+
+.dock__item.is-active {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.dock__item:active,
+.dock__plus:active {
+  transform: scale(0.96);
+}
+
+.dock__plus {
+  letter-spacing: 0;
+  text-indent: 0;
+}
+
+.dock__plus-ic {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-full);
+  background: var(--green);
+  color: #fffdf7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 340ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.dock__plus.is-open .dock__plus-ic {
+  transform: rotate(45deg);
+}
+
+/* ＋ 展开：常吃 / 拍照 / 搜索，入口只此一处 */
+.plusmenu {
+  position: fixed;
+  left: var(--sp-5);
+  right: var(--sp-5);
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  z-index: 19;
+  display: flex;
+  gap: var(--sp-2);
+  max-width: 560px;
+  margin: 0 auto;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
+}
+
+.plusmenu.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.plusmenu button {
+  flex: 1;
+  min-height: var(--hit);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  font-size: var(--fs-body);
+  letter-spacing: var(--ls2);
+  text-indent: var(--ls2);
+  box-shadow: var(--sh-1);
+  line-height: 1.4;
+}
+
+.plusmenu button.main {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fffdf7;
+  font-weight: 600;
+}
+
+.plusmenu button:active {
+  transform: scale(0.97);
+}
+
+/* ═════════ 列表与输入 ═════════ */
 .entry-list {
   border-top: 1px solid var(--line);
 }
@@ -171,58 +434,71 @@
   border-bottom: none;
 }
 
-/* ---------- 搜索框 ---------- */
-.search {
-  width: 100%;
-  min-height: var(--hit);
-  padding: 0 var(--sp-4);
-  font: inherit;
-  font-size: var(--fs-list);
-  color: var(--ink);
-  background: var(--paper);
+.search-input {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: var(--r-3);
+  padding: var(--sp-3) var(--sp-4);
+  margin-top: var(--sp-4);
+  min-height: 48px;
 }
 
-.search::placeholder {
-  color: var(--faint);
+.search-input input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-list);
+  font-weight: 600;
+  letter-spacing: var(--ls1);
+  color: var(--ink);
+  outline: none;
 }
 
-.search:disabled {
-  opacity: 0.7;
-}
-
-/* ---------- 宏量三列 ---------- */
-.macros {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-4);
-}
-
-/* ---------- 按钮 ---------- */
-.btn-primary,
-.btn-ghost {
-  min-height: var(--hit);
-  padding: 0 var(--sp-5);
-  border-radius: var(--r-full);
-  font-size: var(--fs-body);
-  letter-spacing: var(--ls2);
-}
-
-.btn-primary {
-  background: var(--green);
-  color: var(--card);
-}
-
-.btn-ghost {
-  border: 1px solid var(--line);
+.search-input input::placeholder {
   color: var(--muted);
+  font-weight: 400;
 }
 
-.btn-primary:focus-visible,
-.btn-ghost:focus-visible,
+/* ═════════ 通用按钮 ═════════ */
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  width: 100%;
+  border-radius: var(--r-3);
+  background: var(--green);
+  color: #fffdf7;
+  font-size: var(--fs-list);
+  font-weight: 600;
+  letter-spacing: var(--ls2);
+  text-indent: var(--ls2);
+  line-height: 1.4;
+}
+
+.btn.ghost {
+  background: var(--card);
+  color: var(--green);
+  border: 1px solid var(--green);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+/* focus 可见性 */
 .dock__item:focus-visible,
-.dock__primary:focus-visible {
+.dock__plus:focus-visible,
+.btn:focus-visible,
+.record-btn:focus-visible,
+.add-meal:focus-visible,
+.plusmenu button:focus-visible,
+.search-input input:focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }

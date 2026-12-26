@@ -1,12 +1,9 @@
 import { ringGeometry } from './ring-geometry';
 
 /**
- * 热量环 —— 区间口径（方案-v2 §六 / 设计稿 F1）：
- * - 满环 = 区间上限 high（2370），不是单点目标 2150
- * - low–high 为可接受区间，环上打两条 hairline 刻度
- * - 只有 > high 才标「偏多」，且弧不变色
- * - 无记录时显示「—」，不显示 0（不做热量审判）
- * 环弧与数字都不用过冲缓动。
+ * 热量环（设计稿 F1）：满环 = 区间上限 high（2370），1940–2370 用一条细弧标出可接受带，
+ * 已摄入用粗弧；弧永不变色，「偏多」靠文字标记。未记录不画弧、不显示 0。
+ * 弧与数字都不用过冲缓动。
  */
 interface Props {
   /** 已摄入 kcal；null = 尚未记录 */
@@ -15,90 +12,70 @@ interface Props {
   low: number;
   /** 区间上限 = 满环 */
   high: number;
-  /** 环直径（px） */
+  /** 是否含估算（估算时数字前加「约」） */
+  estimated?: boolean;
+  /** 环尺寸（px），设计稿为 112 */
   size?: number;
 }
 
-const STROKE = 10;
+const VIEW = 128;
+const R = 52;
+const C = 2 * Math.PI * R;
 
-export function Ring({ value, low, high, size = 176 }: Props) {
-  const r = (size - STROKE) / 2;
-  const c = 2 * Math.PI * r;
-  const center = size / 2;
-
+export function Ring({ value, low, high, estimated = false, size = 112 }: Props) {
   const safeHigh = high > 0 ? high : 1;
-  const { ratio, over, overflow } = ringGeometry(value, high);
+  const { ratio } = ringGeometry(value, high);
 
-  const tickAt = (kcal: number): number => {
-    const at = Math.min(Math.max(kcal / safeHigh, 0), 1);
-    // 0° = 顶部，顺时针
-    return at * 360;
-  };
+  const lowRatio = Math.min(Math.max(low / safeHigh, 0), 1);
+  const bandLen = Math.max(C * (1 - lowRatio), 0);
+
+  const shown = value === null ? null : Math.round(value).toLocaleString('en-US');
 
   return (
-    <div class="ring" style={{ width: `${size}px`, height: `${size}px` }}>
+    <div class="ringbox" style={{ width: `${size}px`, height: `${size}px` }}>
       <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
+        viewBox={`0 0 ${VIEW} ${VIEW}`}
         role="img"
         aria-label={
           value === null
             ? '今天还没有记录'
-            : `已摄入 ${value} 千卡，可接受区间 ${low}–${high} 千卡`
+            : `已摄入${estimated ? '约' : ''} ${Math.round(value)} 千卡，可接受区间 ${low} 到 ${high} 千卡`
         }
       >
+        <circle cx="64" cy="64" r={R} fill="none" stroke="var(--track)" stroke-width="9" />
+        {/* 可接受区间带：从 low 到上限 */}
         <circle
-          cx={center}
-          cy={center}
-          r={r}
+          cx="64"
+          cy="64"
+          r={R}
           fill="none"
-          stroke="var(--track)"
-          stroke-width={STROKE}
+          stroke="var(--carb)"
+          stroke-width="3"
+          stroke-dasharray={`${bandLen} ${C}`}
+          stroke-dashoffset={`${-lowRatio * C}`}
+          transform="rotate(-90 64 64)"
         />
         {ratio > 0 ? (
           <circle
-            cx={center}
-            cy={center}
-            r={r}
+            cx="64"
+            cy="64"
+            r={R}
             fill="none"
             stroke="var(--green)"
-            stroke-width={STROKE}
+            stroke-width="9"
             stroke-linecap="round"
-            stroke-dasharray={`${c * ratio} ${c}`}
-            transform={`rotate(-90 ${center} ${center})`}
+            stroke-dasharray={`${C * ratio} ${C}`}
+            transform="rotate(-90 64 64)"
           />
         ) : null}
-        {[low, high].map((kcal) => (
-          <line
-            key={kcal}
-            x1={center}
-            y1={STROKE / 2 - 3}
-            x2={center}
-            y2={STROKE / 2 + 5}
-            stroke="var(--ink)"
-            stroke-width="1"
-            opacity="0.35"
-            transform={`rotate(${tickAt(kcal)} ${center} ${center})`}
-          />
-        ))}
       </svg>
-      <div class="ring__label">
-        {value === null ? (
-          <>
-            <span class="ring__empty">今天还没记</span>
-            <span class="cap">上限 {high} kcal</span>
-          </>
-        ) : (
-          <>
-            <span class="hero">{value}</span>
-            <span class="cap">/ {high} kcal</span>
-          </>
-        )}
+      <div class="ring-c">
+        <b>
+          {estimated && shown !== null ? <span class="yue">约</span> : null}
+          {shown === null ? '—' : shown}
+        </b>
+        <span>已摄入 KCAL</span>
       </div>
-      {over ? (
-        <span class="ring__flag cap">偏多 · 超出上限 {overflow} kcal</span>
-      ) : null}
     </div>
   );
 }

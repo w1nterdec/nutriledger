@@ -14,15 +14,14 @@ body {
   color: var(--ink);
   font-family: var(--sans);
   font-size: var(--fs-body);
-  font-feature-settings: 'tnum' 1;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior-y: none;
 }
 
 #app {
   min-height: 100vh;
-  /* dock 为浮起岛，留出底部安全区 */
-  padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
 button {
@@ -35,74 +34,117 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* ---------- 排版档位 ---------- */
-.cap {
-  font-size: var(--fs-cap);
-  letter-spacing: var(--ls1);
-  color: var(--muted);
-}
-.meta {
-  font-size: var(--fs-meta);
-  letter-spacing: var(--ls1);
-  color: var(--muted);
-}
-.body {
-  font-size: var(--fs-body);
-}
-.list {
-  font-size: var(--fs-list);
-  line-height: 1.5;
-}
-.sec {
-  font-size: var(--fs-sec);
-  font-family: var(--serif);
-  letter-spacing: var(--ls2);
-}
-.kcal {
-  font-size: var(--fs-kcal);
-  font-feature-settings: 'tnum' 1;
-}
-.total {
-  font-size: var(--fs-total);
-  font-feature-settings: 'tnum' 1;
-}
-.title {
-  font-size: var(--fs-title);
-  font-family: var(--serif);
-  letter-spacing: var(--ls3);
-  line-height: 1.3;
-  margin: 0;
-}
-.hero {
-  font-size: var(--fs-hero);
-  font-family: var(--serif);
-  font-feature-settings: 'tnum' 1;
-  line-height: 1.2;
+input {
+  font-family: inherit;
 }
 
-/* 眉题 */
-.eyebrow {
-  font-size: var(--fs-cap);
-  letter-spacing: var(--ls3);
-  color: var(--muted);
-  text-transform: none;
-}
-
-/* ---------- 页面骨架 ---------- */
+/* ---------- 页面骨架：纸面开放排版，不用卡片堆 ---------- */
 .page {
-  padding: var(--sp-5) var(--sp-5) var(--sp-6);
+  /* 底部留出岛导航 64 + 上浮菜单 48 + 间隔，避免最后一行被遮 */
+  padding: var(--sp-3) var(--sp-5) calc(168px + env(safe-area-inset-bottom));
   max-width: 640px;
   margin: 0 auto;
 }
 
-.page-head {
+/* 标题行：左眉题+标题，右侧小注 */
+.title-row {
   display: flex;
-  align-items: baseline;
   justify-content: space-between;
-  gap: var(--sp-3);
-  margin-bottom: var(--sp-5);
+  align-items: flex-end;
+  gap: var(--sp-4);
 }
 
+.title-note {
+  font-size: var(--fs-cap);
+  color: var(--muted);
+  text-align: right;
+  line-height: 1.6;
+  letter-spacing: var(--ls1);
+}
+
+.eyebrow {
+  font-size: var(--fs-cap);
+  letter-spacing: var(--ls3);
+  color: var(--muted);
+  margin-top: var(--sp-2);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.title {
+  font-family: var(--serif);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: var(--ls1);
+  margin: var(--sp-1) 0 0;
+  line-height: 1.3;
+  text-align: left;
+}
+
+/* 标题下的细线，纸面分割靠线不靠阴影 */
+.rule {
+  height: 1px;
+  background: var(--line);
+  margin: var(--sp-3) 0;
+}
+
+/* 区块标题：宋体 + 宽字距，右侧一句说明 */
+.sec {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-3);
+  margin: var(--sp-5) 0 var(--sp-2);
+}
+
+.sec h2 {
+  font-family: var(--serif);
+  font-size: var(--fs-sec);
+  font-weight: 600;
+  letter-spacing: var(--ls3);
+  line-height: 1.4;
+  margin: 0;
+}
+
+.sec span {
+  font-size: var(--fs-cap);
+  letter-spacing: var(--ls1);
+  color: var(--muted);
+  text-align: right;
+  line-height: 1.5;
+}
+
+/* 正向提示条：一句人话，不评判 */
+.note {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  line-height: 1.7;
+  margin-top: var(--sp-3);
+  letter-spacing: var(--ls1);
+}
+
+.note b {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.unit {
+  font-size: var(--fs-cap);
+  color: var(--muted);
+  letter-spacing: var(--ls1);
+  font-weight: 400;
+}
+
+/* 约：估算标记，永远跟着数字 */
+.yue {
+  font-family: var(--sans);
+  font-size: var(--fs-cap);
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+
+/* ---------- 通用容器（二级页用） ---------- */
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -114,23 +156,14 @@ button {
   margin-top: var(--sp-5);
 }
 
-.divider {
-  height: 1px;
-  background: var(--line);
-  border: none;
-  margin: var(--sp-4) 0;
-}
-
-/* 空态 */
 .empty {
   color: var(--muted);
   font-size: var(--fs-meta);
   letter-spacing: var(--ls1);
-  padding: var(--sp-5) 0;
-  text-align: center;
+  padding: var(--sp-4) 0;
 }
 
-/* 未实现标记：中性色 + 文字双编码；金色只留给「估算」，陶土只留给「偏多」 */
+/* 未实现标记：中性虚线；金色只留给「估算」 */
 .todo {
   display: inline-block;
   font-size: var(--fs-cap);
@@ -141,9 +174,31 @@ button {
   padding: 1px var(--sp-1);
 }
 
+.cap {
+  font-size: var(--fs-cap);
+  letter-spacing: var(--ls1);
+  color: var(--muted);
+}
+
+.meta {
+  font-size: var(--fs-meta);
+  letter-spacing: var(--ls1);
+  color: var(--muted);
+}
+
+.list {
+  font-size: var(--fs-list);
+  line-height: 1.5;
+}
+
+.body {
+  font-size: var(--fs-body);
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
   }
 }
