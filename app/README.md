@@ -38,12 +38,22 @@ cd android && "$HOME/.gradle/wrapper/dists/gradle-8.14-all/c2qonpi39x1mddn7hk5gh
 # → android/app/build/outputs/apk/debug/app-debug.apk（约 13 MB，minSdk 26 / targetSdk 36）
 ```
 
+### 数据地基（2026-12-26，第 1 步）
+
+- schema v1 唯一 DDL 在 `src/db/schema.ts`（10 表：foods / food_portions / food_aliases / meal_entries / meal_templates / template_items / recipe_ingredients / goals / rule_events / settings）；来源七枚举、生熟三值、12 类目 CHECK、`source_ref` 幂等键、条目 `source_snapshot`/`category_snapshot`/`snap_*` 快照全部就位。技术方案 §4.2 已废止。
+- 数据层端口 `src/db/port.ts` + 真机适配器 `capDb.ts`（Capacitor SQLite，缺口令即按未加密打开并把状态标 `unavailable`）+ 测试替身 `memoryDb.ts`（node:sqlite）；迁移 `migrate.ts` 走 `PRAGMA user_version`，幂等。
+- 领域纯函数：`domain/round.ts`（10 kcal / 1 g / 10 mg、明细一位小数）、`domain/nutrition.ts`（快照×克数、NULL 不算 0、覆盖率）、`domain/goals.ts`（DRIs 2023 基准 × 活动系数，默认档算出 2150/1940–2370/81/60/323，与 `targets.ts` 一致）、`domain/dates.ts`（本地日、日界偏移、未来日判定）。
+- 测试 36 条：建库与迁移幂等、CHECK 约束、source_ref 唯一、目标行区间约束、快照不变性（改库不改历史）、删食物留快照、营养汇总与覆盖率、目标公式对账、舍入与日期。
+- 种子流水线 `tools/seed/`（`pnpm seed --source <csv> --overlay <json> --out <仓外目录>`）：源 CSV + 人工定性 overlay → `seed.json`/`manifest.json`/`qa-report.json`。**写进仓库内部会直接报错**（分发形态已定：公开仓不放种子数据）；缺 overlay 的条目进打标队列，不猜生熟/类目。
+
 ## 进度
 
 - 已完成：M0 T0.1 骨架 —— 五页 + 岛式 dock + 设计令牌 + hash 路由 + 热量环组件。
 - 已完成（设计还原，2026-12-26）：今日页按设计稿 F1 重排为纸面开放排版（眉题带星期 + 细线分割 + 标题右侧小注），热量环改设计几何（112px、区间细弧、满环=2370）、环侧三行指标、宏量三列、常吃区与四餐行（早餐/午餐/晚餐/加餐）＋「记这一餐」；dock 改深色玻璃岛（五列等宽、纸色滑动胶囊、20px 图标、中央深绿圆形 ＋、点击展开常吃/拍照/搜索三路菜单）。
 - 未验证：真机安装与返回键行为（本机 adb 无设备）；设计稿截图为浏览器 390×844 模拟，非真机量测。
-- 未做：T0.2 SQLite spike、T0.3 相机 EXIF、T0.4 安全存储、T0.5 种子流水线、T0.6 数据层、T0.7 领域层；M1 起全部功能页仍是占位。
+- 未验证（数据层）：SQLite+SQLCipher 真机全链路——「加密库用普通工具打不开」「清 WebView 缓存数据仍在」两项**尚未实测**，本机只有内存库与类型检查通过；未通过前不得在界面或文档声称「本地加密」。真机验收步骤：装 debug APK → 建库写入一条 → 杀进程重开看数据在 → `adb shell run-as com.local.nutrition ls databases/` 取库文件 → 用 sqlite3 直接打开应失败。
+- 未验证（种子）：尚无源数据。流水线已用夹具跑通（2 条入 seed、1 条进打标队列、NULL 不被补 0），但精选 150 条与菜品 15 道的**真实数据一条都没有**——需要人工定性源 CSV + overlay，不能由我编造数值。
+- 未做：T0.3 相机 EXIF、T0.4 安全存储；M1 起功能页仍是占位。
 - 页面里带「待 M1 / 待 M2 / 待 M3」标记的条目都是未实现占位，不是已完成功能。
 
 ### 复核修复（2026-12-26，对应 `工作台/复核-nutriledger-MVP.md`）
