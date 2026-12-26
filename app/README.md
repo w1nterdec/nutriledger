@@ -1,6 +1,6 @@
 # nutrition-app（代码仓）
 
-营养记录 app，Android 优先，个人自用版。文档与设计稿在 `../nutrition-app-hermes/nutrition-app/`，执行口径见 `../AGENTS.md`。
+营养记录 app，Android 优先，个人自用版。文档与设计稿在 `../docs/`，执行口径见 `../AGENTS.md`。
 
 ## 技术栈（锁定）
 

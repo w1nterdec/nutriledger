@@ -1,6 +1,6 @@
 # nutrition — 项目上下文
 
-Android 优先的营养记录 app（当前阶段：只有文档与设计稿，无代码）。工作目录 `nutrition-app-hermes/nutrition-app/`。
+Android 优先的营养记录 app（当前阶段：文档与设计稿已定版，代码在 M0 骨架阶段）。文档在 `docs/`，代码在 `app/`。
 
 ## 权威口径（效力从高到低）
 
