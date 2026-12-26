@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>食记 · 设计稿草图</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#e9e2d4;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#26241f;padding:40px 24px 60px}
+h1{font-family:"Songti SC","STSong",serif;font-size:30px;font-weight:600;text-align:center;letter-spacing:.14em}
+.sub{text-align:center;color:#8a8172;font-size:13px;margin:10px 0 36px;letter-spacing:.08em}
+.row{display:flex;gap:28px;justify-content:center;flex-wrap:wrap}
+.col{text-align:center}
+.cap{font-family:"Songti SC",serif;font-size:15px;letter-spacing:.3em;margin-top:16px;color:#57503f}
+.phone{width:320px;height:660px;background:#faf6ec;border-radius:42px;border:1px solid #d8cfba;box-shadow:0 18px 44px rgba(90,76,50,.20),inset 0 0 0 6px #fffdf6;overflow:hidden;position:relative;text-align:left}
+.screen{padding:26px 22px 96px;height:100%;overflow:hidden}
+.date{font-size:11px;letter-spacing:.28em;color:#a39a86}
+.title{font-family:"Songti SC",serif;font-size:25px;font-weight:600;margin:5px 0 18px}
+.rule{height:1px;background:#e3dac6;margin:16px 0}
+.ringwrap{display:flex;align-items:center;gap:18px}
+.ring{width:128px;height:128px;border-radius:50%;background:conic-gradient(#3d6b4f 0 62%,#e7dfcb 62% 100%);display:flex;align-items:center;justify-content:center;flex:none}
+.ring i{width:102px;height:102px;border-radius:50%;background:#faf6ec;display:flex;flex-direction:column;align-items:center;justify-content:center;font-style:normal}
+.ring b{font-family:"Songti SC",serif;font-size:29px}
+.ring span{font-size:10px;color:#a39a86;letter-spacing:.2em;margin-top:2px}
+.kv{font-size:12px;color:#8a8172;line-height:2}
+.kv b{color:#26241f;font-size:15px;font-family:"Songti SC",serif}
+.macro{margin:13px 0}
+.macro .lab{display:flex;justify-content:space-between;font-size:12px;color:#57503f;margin-bottom:6px}
+.bar{height:5px;border-radius:3px;background:#e7dfcb;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.meal{display:flex;justify-content:space-between;align-items:baseline;padding:11px 0;border-bottom:1px solid #eee5d2}
+.meal .n{font-family:"Songti SC",serif;font-size:16px}
+.meal .d{font-size:11px;color:#a39a86;margin-top:3px}
+.meal .k{font-family:"Songti SC",serif;font-size:16px}
+.meal .k small{font-size:10px;color:#a39a86}
+.tag{display:inline-block;font-size:10px;padding:2px 8px;border-radius:99px;border:1px solid #cdbf9f;color:#8a7a52;letter-spacing:.1em}
+.tag.est{border-color:#d9b48f;color:#a96f35;background:#fbf1e2}
+.dock{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;background:rgba(38,36,31,.92);backdrop-filter:blur(8px);border-radius:99px;display:flex;gap:4px;padding:7px;box-shadow:0 10px 26px rgba(60,50,30,.35)}
+.dock span{color:#cfc7b4;font-size:12px;padding:8px 15px;border-radius:99px;letter-spacing:.12em}
+.dock span.on{background:#faf6ec;color:#26241f}
+.dock span.plus{background:#3d6b4f;color:#fff;font-size:15px;padding:7px 16px}
+.search{background:#fffdf6;border:1px solid #e3dac6;border-radius:14px;padding:13px 16px;font-size:13px;color:#a39a86}
+.chips{display:flex;gap:8px;margin:14px 0;flex-wrap:wrap}
+.chip{font-size:12px;padding:6px 13px;border-radius:99px;border:1px solid #ddd2b8;color:#57503f;background:#fffdf6}
+.chip.on{background:#3d6b4f;color:#fff;border-color:#3d6b4f}
+.food{display:flex;justify-content:space-between;align-items:center;padding:13px 0;border-bottom:1px solid #eee5d2}
+.food .n{font-family:"Songti SC",serif;font-size:16px}
+.food .d{font-size:11px;color:#a39a86;margin-top:3px}
+.food .k{text-align:right;font-family:"Songti SC",serif}
+.food .k small{display:block;font-size:10px;color:#a39a86;font-family:inherit}
+.photo{height:238px;border-radius:20px;background:linear-gradient(150deg,#7d8f6a,#4c6247 55%,#33463a);position:relative;overflow:hidden}
+.photo:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 35%,rgba(255,244,214,.5),transparent 42%),radial-gradient(circle at 72% 68%,rgba(214,120,60,.45),transparent 40%)}
+.box{position:absolute;border:1.5px solid rgba(255,250,235,.9);border-radius:10px}
+.box em{position:absolute;top:-11px;left:8px;background:#faf6ec;font-style:normal;font-size:10px;padding:2px 8px;border-radius:99px;color:#3d6b4f;letter-spacing:.06em}
+.confirm{margin-top:16px;background:#fffdf6;border:1px solid #e3dac6;border-radius:18px;padding:16px}
+.crow{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #f0e8d5;font-size:13px}
+.crow:last-of-type{border:0}
+.step{display:flex;align-items:center;gap:10px;color:#57503f}
+.step b{font-family:"Songti SC",serif;font-size:15px;color:#26241f;min-width:52px;text-align:center}
+.step i{width:24px;height:24px;border-radius:50%;border:1px solid #ddd2b8;display:flex;align-items:center;justify-content:center;font-style:normal;background:#faf6ec}
+.btn{margin-top:14px;background:#3d6b4f;color:#fff;text-align:center;padding:14px;border-radius:14px;font-size:14px;letter-spacing:.22em}
+.note{font-size:11px;color:#a39a86;line-height:1.7;margin-top:12px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;text-align:center;font-size:12px}
+.cal div{padding:8px 0;border-radius:10px;color:#8a8172}
+.cal div.has{background:#efe7d3;color:#26241f}
+.cal div.today{background:#3d6b4f;color:#fff;font-weight:600}
+.cal div small{display:block;font-size:9px;margin-top:2px;opacity:.75}
+.week{display:flex;align-items:flex-end;gap:10px;height:132px;padding-top:8px}
+.week .col2{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:10px;color:#a39a86}
+.week .b{width:100%;border-radius:6px 6px 3px 3px;background:#c9d4c2}
+.week .b.hot{background:#3d6b4f}
+.week .b.over{background:#c97b4a}
+.insight{background:#fffdf6;border:1px solid #e3dac6;border-left:3px solid #3d6b4f;border-radius:14px;padding:14px 16px;margin-top:12px}
+.insight b{font-family:"Songti SC",serif;font-size:15px}
+.insight p{font-size:12px;color:#8a8172;line-height:1.75;margin-top:5px}
+</style></head><body>
+<h1>食 记</h1>
+<p class="sub">本地优先营养日记 · 设计稿草图 · 暖奶油 / 宋体标题 / 深绿单主色 / 岛式导航</p>
+<div class="row">
+
+<div class="col"><div class="phone"><div class="screen">
+<div class="date">12 月 26 日 · 周六</div><div class="title">今日</div>
+<div class="ringwrap"><div class="ring"><i><b>1,284</b><span>已摄入 KCAL</span></i></div>
+<div class="kv">目标 <b>2,050</b><br>还可吃 <b>766</b><br>体重 <b>68.4 kg</b></div></div>
+<div class="rule"></div>
+<div class="macro"><div class="lab"><span>蛋白质</span><span>72 / 110 g</span></div><div class="bar"><i style="width:65%;background:#3d6b4f"></i></div></div>
+<div class="macro"><div class="lab"><span>碳水</span><span>158 / 260 g</span></div><div class="bar"><i style="width:61%;background:#c9a35c"></i></div></div>
+<div class="macro"><div class="lab"><span>脂肪</span><span>41 / 68 g</span></div><div class="bar"><i style="width:60%;background:#c97b4a"></i></div></div>
+<div class="rule"></div>
+<div class="meal"><div><div class="n">早餐</div><div class="d">鸡蛋 · 燕麦牛奶 · 香蕉</div></div><div class="k">386 <small>kcal</small></div></div>
+<div class="meal"><div><div class="n">午餐</div><div class="d">米饭 · 番茄炒蛋 · 青椒肉丝</div></div><div class="k">724 <small>kcal</small></div></div>
+<div class="meal"><div><div class="n">加餐</div><div class="d">无糖酸奶</div></div><div class="k">174 <small>kcal</small></div></div>
+<div class="meal" style="border:0"><div><div class="n" style="color:#a39a86">晚餐</div><div class="d">还没记 · 点 ＋ 拍照或搜索</div></div><div class="k" style="color:#a39a86">—</div></div>
+</div><div class="dock"><span class="on">今日</span><span>日记</span><span class="plus">＋</span><span>食物库</span><span>分析</span></div></div><div class="cap">今日</div></div>
+
+<div class="col"><div class="phone"><div class="screen">
+<div class="date">拍照识别 · AI 只认菜，本地库算数</div><div class="title">这一餐</div>
+<div class="photo">
+<div class="box" style="left:8%;top:16%;width:46%;height:52%"><em>米饭 · 92%</em></div>
+<div class="box" style="right:7%;top:12%;width:38%;height:40%"><em>番茄炒蛋 · 88%</em></div>
+<div class="box" style="right:12%;bottom:9%;width:34%;height:32%"><em>青椒肉丝 · 81%</em></div>
+</div>
+<div class="confirm">
+<div class="crow"><span>米饭 <span class="tag">食物成分表</span></span><span class="step"><i>−</i><b>200 g</b><i>＋</i></span></div>
+<div class="crow"><span>番茄炒蛋 <span class="tag">食物成分表</span></span><span class="step"><i>−</i><b>150 g</b><i>＋</i></span></div>
+<div class="crow"><span>青椒肉丝 <span class="tag est">估算</span></span><span class="step"><i>−</i><b>120 g</b><i>＋</i></span></div>
+<div class="crow" style="font-family:'Songti SC',serif"><span>合计</span><b>724 kcal · 蛋白 31g</b></div>
+<div class="btn">记入午餐</div>
+</div>
+<p class="note">照片将发送至你配置的模型识别菜名，EXIF 已剥离；营养数字由本地食物库计算，估算项已标注。</p>
+</div><div class="dock"><span>今日</span><span>日记</span><span class="plus">＋</span><span>食物库</span><span>分析</span></div></div><div class="cap">拍照识别</div></div>
+
+<div class="col"><div class="phone"><div class="screen">
+<div class="date">本地库 · 812 条 · 离线可用</div><div class="title">食物库</div>
+<div class="search">搜索食物，如「鸡蛋」「牛肉面」</div>
+<div class="chips"><span class="chip on">常吃</span><span class="chip">主食</span><span class="chip">肉蛋</span><span class="chip">蔬菜</span><span class="chip">水果</span><span class="chip">自建</span></div>
+<div class="food"><div><div class="n">米饭（蒸）</div><div class="d">一碗 ≈ 200g · 中国食物成分表</div></div><div class="k">116<small>kcal / 100g</small></div></div>
+<div class="food"><div><div class="n">鸡蛋</div><div class="d">一个 ≈ 50g · 中国食物成分表</div></div><div class="k">144<small>kcal / 100g</small></div></div>
+<div class="food"><div><div class="n">番茄炒蛋</div><div class="d">一份 ≈ 150g · 中国食物成分表</div></div><div class="k">88<small>kcal / 100g</small></div></div>
+<div class="food"><div><div class="n">牛肉面</div><div class="d">一碗 ≈ 450g · 自建</div></div><div class="k">112<small>kcal / 100g</small></div></div>
+<div class="food"><div><div class="n">无糖酸奶</div><div class="d">一杯 ≈ 135g · 自建</div></div><div class="k">62<small>kcal / 100g</small></div></div>
+<div class="food" style="border:0"><div><div class="n">鸡胸肉</div><div class="d">一块 ≈ 120g · 中国食物成分表</div></div><div class="k">133<small>kcal / 100g</small></div></div>
+<div class="btn" style="background:#fffdf6;color:#3d6b4f;border:1px solid #3d6b4f">＋ 自建食物</div>
+</div><div class="dock"><span>今日</span><span>日记</span><span class="plus">＋</span><span class="on">食物库</span><span>分析</span></div></div><div class="cap">食物库</div></div>
+
+<div class="col"><div class="phone"><div class="screen">
+<div class="date">2026 年 12 月</div><div class="title">日记</div>
+<div class="cal">
+<div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div><div>日</div>
+<div class="has">21<small>1,940</small></div><div class="has">22<small>2,110</small></div><div class="has">23<small>1,865</small></div><div class="has">24<small>2,240</small></div><div class="has">25<small>1,990</small></div><div class="today">26<small>1,284</small></div><div>27</div>
+</div>
+<div class="rule"></div>
+<div class="meal"><div><div class="n">本周平均</div><div class="d">目标 2,050 · 记录 6 天</div></div><div class="k">2,029 <small>kcal</small></div></div>
+<div class="meal"><div><div class="n">体重</div><div class="d">12 月 20 日 68.9 → 今天 68.4</div></div><div class="k">−0.5 <small>kg</small></div></div>
+<div class="meal" style="border:0"><div><div class="n">记录完整度</div><div class="d">确切 78% · 估算 22%</div></div><div class="k">6 / 7 <small>天</small></div></div>
+<p class="note">点任意一天回看或补记；复制昨天一餐到今天只需两下。</p>
+</div><div class="dock"><span>今日</span><span class="on">日记</span><span class="plus">＋</span><span>食物库</span><span>分析</span></div></div><div class="cap">日记</div></div>
+
+<div class="col"><div class="phone"><div class="screen">
+<div class="date">最近 7 天 · 规则层计算</div><div class="title">分析</div>
+<div class="week">
+<div class="col2"><div class="b" style="height:78px"></div>六</div>
+<div class="col2"><div class="b" style="height:92px"></div>日</div>
+<div class="col2"><div class="b hot" style="height:84px"></div>一</div>
+<div class="col2"><div class="b" style="height:70px"></div>二</div>
+<div class="col2"><div class="b over" style="height:104px"></div>三</div>
+<div class="col2"><div class="b" style="height:88px"></div>四</div>
+<div class="col2"><div class="b hot" style="height:52px"></div>五</div>
+</div>
+<div class="rule"></div>
+<div class="macro"><div class="lab"><span>蛋白质达标</span><span>5 / 7 天</span></div><div class="bar"><i style="width:71%;background:#3d6b4f"></i></div></div>
+<div class="macro"><div class="lab"><span>膳食纤维</span><span>16 / 25 g</span></div><div class="bar"><i style="width:64%;background:#c9a35c"></i></div></div>
+<div class="macro"><div class="lab"><span>钠</span><span>2,480 / 2,300 mg</span></div><div class="bar"><i style="width:100%;background:#c97b4a"></i></div></div>
+<div class="insight"><b>搭配提示</b><p>这周蛋白主要靠晚餐补，早餐偏低；钠超标集中在面食日。晚餐加一份豆制品、面汤少喝一半，就能同时改善两项。</p></div>
+<p class="note">提示由规则层根据记录计算，不构成医疗建议。</p>
+</div><div class="dock"><span>今日</span><span>日记</span><span class="plus">＋</span><span>食物库</span><span class="on">分析</span></div></div><div class="cap">分析</div></div>
+
+</div></body></html>

@@ -1,0 +1,31 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# build
+dist/
+build/
+out/
+*.apk
+*.aab
+android/.gradle/
+android/app/build/
+android/local.properties
+ios/App/Pods/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# editor / os
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# logs & temp
+*.log
+*.tmp
+.cache/
