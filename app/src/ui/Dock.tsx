@@ -84,7 +84,7 @@ export function Dock({ active }: Props) {
       </div>
 
       <nav class="dock" aria-label="主导航">
-        {active === 'log' ? null : (
+        {active === 'log' || idx < 0 ? null : (
           <span
             class="dock__pill"
             aria-hidden="true"

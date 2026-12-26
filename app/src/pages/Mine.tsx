@@ -1,3 +1,5 @@
+import { navigate } from '../router';
+
 const ITEMS = [
   { label: '档案与目标', todo: '待 M1' },
   { label: '自建食物与归档', todo: '待 M1' },
@@ -25,6 +27,10 @@ export function Mine() {
             <span class="todo">{item.todo}</span>
           </div>
         ))}
+        <button class="entry" type="button" onClick={() => navigate('selfcheck')}>
+          <span class="list">数据自检（真机验收）</span>
+          <span class="cap">立即可用 →</span>
+        </button>
       </div>
 
       <p class="note">

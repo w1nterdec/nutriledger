@@ -8,6 +8,7 @@ import { Diary } from './pages/Diary';
 import { LogMeal } from './pages/LogMeal';
 import { Analysis } from './pages/Analysis';
 import { Mine } from './pages/Mine';
+import { SelfCheck } from './pages/SelfCheck';
 
 const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   today: Today,
@@ -15,6 +16,7 @@ const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   log: LogMeal,
   analysis: Analysis,
   mine: Mine,
+  selfcheck: SelfCheck,
 };
 
 export function App() {

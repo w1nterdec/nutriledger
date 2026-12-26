@@ -1,6 +1,6 @@
-export type RouteKey = 'today' | 'diary' | 'log' | 'analysis' | 'mine';
+export type RouteKey = 'today' | 'diary' | 'log' | 'analysis' | 'mine' | 'selfcheck';
 
-export const ROUTES: readonly RouteKey[] = ['today', 'diary', 'log', 'analysis', 'mine'];
+export const ROUTES: readonly RouteKey[] = ['today', 'diary', 'log', 'analysis', 'mine', 'selfcheck'];
 
 export interface RouteDef {
   key: RouteKey;
