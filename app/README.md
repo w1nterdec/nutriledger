@@ -15,12 +15,15 @@
 pnpm install
 pnpm dev            # 浏览器开发预览 http://localhost:5173
 pnpm typecheck      # tsc --noEmit
+pnpm test           # vitest run（领域口径、路由、环几何）
+pnpm verify         # typecheck + test + build —— 提交前跑这个
 pnpm build          # typecheck + vite build → dist/
 pnpm cap:sync       # build 后同步到 android/
-cd android && ./gradlew assembleDebug   # 产物 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Android SDK 放在 `D:\Android\Sdk`，已写入 `android/local.properties`（本地文件，不入库）。
+> 脚本里不要写 `pnpm <script>` 套 `pnpm`：本机嵌套调用会报「拒绝访问」，一律直接写底层命令（见 `package.json`）。
+
+Android SDK 放在 `D:\Android\Sdk`，已写入 `android/local.properties`（本地文件，不入库）。版本号单一来源是 `package.json` 的 `version`，`app/build.gradle` 直接读它（versionCode = major*10000+minor*100+patch）。
 
 ### Android 构建（本机实测通过）
 
@@ -40,7 +43,12 @@ cd android && "$HOME/.gradle/wrapper/dists/gradle-8.14-all/c2qonpi39x1mddn7hk5gh
 - 已完成：M0 T0.1 骨架 —— 五页 + 岛式 dock + 设计令牌（九档字号 / 四档字距 / 色彩语义）+ hash 路由 + 热量环组件；`tsc` strict 通过、`vite build` 通过（JS 20 KB / gzip 8 KB）、debug APK 构建成功。
 - 未验证：真机安装与返回键行为（本机 adb 无设备）；设计稿截图为浏览器 390×844 模拟，非真机量测。
 - 未做：T0.2 SQLite spike、T0.3 相机 EXIF、T0.4 安全存储、T0.5 种子流水线、T0.6 数据层、T0.7 领域层；M1 起全部功能页仍是占位。
-- 页面里带 `M1 T1.2` 之类标记的条目都是未实现占位，不是已完成功能。
+- 页面里带「待 M1 / 待 M2 / 待 M3」标记的条目都是未实现占位，不是已完成功能。
+
+### 复核修复（2026-12-26，对应 `工作台/复核-nutriledger-MVP.md`）
+
+- 已修：`allowBackup=false`、FileProvider 只暴露私有 `images/`、`.gitignore` 路径前缀与密钥/备份/种子产物规则、生产包去 sourcemap、版本单一来源、`pnpm verify` 三关（typecheck+test+build）、Vitest 接入与 11 条用例、ErrorBoundary 顶层兜底、路由支持二级参数且 dock 用 replace 不压栈、去 `key={route}` 整页重挂、热量环改区间口径（满环=2370、>2370 才标偏多、未记录显示「今天还没记」）、宏量三列、钠移出今日页、占位文案对 v2/v3 校正、金色只留给「估算」。
+- 未做（需决策或设备）：分发形态与种子隔离、schema 定稿合并、AI 契约文档合并、三个 M0 spike（需真机）、SQLite 插件是否先摘除、状态矩阵 S1–S26、完整设计还原（今日页纸面排版、dock 深色岛+滑动胶囊）。
 
 ## 纪律
 

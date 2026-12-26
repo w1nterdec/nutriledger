@@ -8,12 +8,31 @@ build/
 out/
 *.apk
 *.aab
-android/.gradle/
-android/build/
-android/app/build/
-android/local.properties
-android/app/src/main/assets/public/
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/local.properties
+app/android/app/src/main/assets/public/
+app/android/capacitor-cordova-android-plugins/
 ios/App/Pods/
+
+# 签名与密钥：绝不能进公开仓
+*.jks
+*.keystore
+*.p12
+*.p8
+*.pem
+*.key
+key.properties
+
+# 备份 / 种子产物 / 回归素材（分发形态未定前不进仓，见 docs/方案-v2.md §二）
+*.bak
+*.nutribak
+seed.json
+seed.manifest.json
+qa-report.json
+regression-images/
+fixtures/photos/
 
 # env / secrets
 .env

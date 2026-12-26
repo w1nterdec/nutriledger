@@ -6,7 +6,7 @@
   bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
   display: flex;
   align-items: center;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   padding: var(--sp-1) var(--sp-2);
   background: var(--card);
   border: 1px solid var(--line);
@@ -22,7 +22,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: var(--sp-1);
   font-size: var(--fs-cap);
   letter-spacing: var(--ls2);
   color: var(--muted);
@@ -49,28 +49,33 @@
 }
 
 .dock__primary {
-  width: var(--hit);
-  height: var(--hit);
+  min-width: calc(var(--hit) + var(--sp-4));
+  min-height: var(--hit);
   margin: 0 var(--sp-1);
+  padding: 0 var(--sp-3);
   border-radius: var(--r-full);
   background: var(--green);
   color: var(--card);
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
   box-shadow: var(--sh-1);
+  white-space: nowrap;
 }
 
 .dock__plus {
-  font-size: 22px;
-  line-height: 0;
+  font-size: var(--fs-kcal);
+  line-height: 1;
   display: block;
-  margin-top: -1px;
-  /* 弹簧只给手感：旋转 45° */
-  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.dock__primary.is-open .dock__plus {
-  transform: rotate(45deg);
+.dock__plus-label {
+  font-size: var(--fs-cap);
+  letter-spacing: var(--ls2);
+  color: var(--card);
+  line-height: 1.1;
 }
 
 /* ---------- 热量环 ---------- */
@@ -91,6 +96,14 @@
   align-items: center;
   gap: var(--sp-1);
   line-height: 1;
+  text-align: center;
+}
+
+.ring__empty {
+  font-family: var(--serif);
+  font-size: var(--fs-sec);
+  letter-spacing: var(--ls2);
+  color: var(--muted);
 }
 
 .ring__flag {
@@ -130,8 +143,13 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding: var(--sp-3) var(--sp-4);
-  margin-bottom: var(--sp-2);
+  gap: var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line2);
+}
+
+.meal:last-of-type {
+  border-bottom: none;
 }
 
 /* ---------- 列表项 ---------- */
@@ -172,4 +190,39 @@
 
 .search:disabled {
   opacity: 0.7;
+}
+
+/* ---------- 宏量三列 ---------- */
+.macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+/* ---------- 按钮 ---------- */
+.btn-primary,
+.btn-ghost {
+  min-height: var(--hit);
+  padding: 0 var(--sp-5);
+  border-radius: var(--r-full);
+  font-size: var(--fs-body);
+  letter-spacing: var(--ls2);
+}
+
+.btn-primary {
+  background: var(--green);
+  color: var(--card);
+}
+
+.btn-ghost {
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.btn-primary:focus-visible,
+.btn-ghost:focus-visible,
+.dock__item:focus-visible,
+.dock__primary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
 }

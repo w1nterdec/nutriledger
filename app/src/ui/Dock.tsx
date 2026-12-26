@@ -12,19 +12,23 @@ export function Dock({ active }: Props) {
         if (item.primary) {
           return (
             <button
+              key={item.key}
+              type="button"
               class={`dock__primary${isActive ? ' is-active' : ''}`}
-              aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
               onClick={() => navigate(item.key)}
             >
               <span class="dock__plus" aria-hidden="true">
                 +
               </span>
+              <span class="dock__plus-label">{item.label}</span>
             </button>
           );
         }
         return (
           <button
+            key={item.key}
+            type="button"
             class={`dock__item${isActive ? ' is-active' : ''}`}
             aria-current={isActive ? 'page' : undefined}
             onClick={() => navigate(item.key)}

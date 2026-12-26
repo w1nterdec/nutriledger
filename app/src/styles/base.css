@@ -51,6 +51,7 @@ button {
 }
 .list {
   font-size: var(--fs-list);
+  line-height: 1.5;
 }
 .sec {
   font-size: var(--fs-sec);
@@ -129,13 +130,13 @@ button {
   text-align: center;
 }
 
-/* 未实现标记：颜色+文字双编码 */
+/* 未实现标记：中性色 + 文字双编码；金色只留给「估算」，陶土只留给「偏多」 */
 .todo {
   display: inline-block;
   font-size: var(--fs-cap);
   letter-spacing: var(--ls1);
-  color: var(--gold);
-  background: var(--gold-bg);
+  color: var(--muted);
+  border: 1px dashed var(--line);
   border-radius: var(--r-1);
   padding: 1px var(--sp-1);
 }

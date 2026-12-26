@@ -1,8 +1,10 @@
 const ITEMS = [
-  { label: '档案与目标', todo: 'M1 T1.6' },
-  { label: '数据与备份', todo: 'M3 T3.4' },
-  { label: 'AI 识别设置', todo: 'M2 T2.1' },
-  { label: '关于与日志导出', todo: 'M3 T3.5' },
+  { label: '档案与目标', todo: '待 M1' },
+  { label: '自建食物与归档', todo: '待 M1' },
+  { label: 'AI 识别设置', todo: '待 M2' },
+  { label: '数据与备份', todo: '待 M3' },
+  { label: '从 OpenNutriTracker 导入', todo: '待 M3' },
+  { label: '关于与日志导出', todo: '待 M3' },
 ];
 
 export function Mine() {
@@ -24,7 +26,9 @@ export function Mine() {
         ))}
       </section>
 
-      <p class="cap">数据只存本机，无遥测、无崩溃上报。</p>
+      <p class="cap">
+        日记默认只存本机；开启拍照识别后，仅处理后的照片会发往你自己配置的 AI 服务。无遥测、无崩溃上报。
+      </p>
     </div>
   );
 }

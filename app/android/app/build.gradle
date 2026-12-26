@@ -1,5 +1,13 @@
 apply plugin: 'com.android.application'
 
+// 版本单一来源：app/package.json 的 version，避免 gradle 与 package.json 各写一份
+def appPkg = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+def appVersion = appPkg.version.toString()
+def verMatch = appVersion =~ /^(\d+)\.(\d+)\.(\d+)$/
+def verCode = verMatch.matches()
+    ? (verMatch.group(1).toInteger() * 10000 + verMatch.group(2).toInteger() * 100 + verMatch.group(3).toInteger())
+    : 1
+
 android {
     namespace = "com.local.nutrition"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +15,8 @@ android {
         applicationId "com.local.nutrition"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode verCode
+        versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

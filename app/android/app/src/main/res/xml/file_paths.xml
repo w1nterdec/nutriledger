@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
+    <!-- 只暴露 app 私有目录下的 images 子目录；不开放外部存储，也不暴露 cache 根 -->
+    <cache-path name="images" path="images/" />
+    <files-path name="files-images" path="images/" />
 </paths>
