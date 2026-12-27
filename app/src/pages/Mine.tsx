@@ -1,7 +1,18 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { deleteAllData, getDb, refresh, state } from '../state/app';
 import { navigate } from '../router';
-import { decryptBackup, dumpTables, encryptBackup, restoreTables, type BackupEnvelope } from '../backup/backup';
+import {
+  buildManifest,
+  decryptBackup,
+  findAiSettingsRows,
+  dumpTables,
+  encryptBackup,
+  restoreTables,
+  validatePayload,
+  type BackupEnvelope,
+} from '../backup/backup';
+import { SCHEMA_VERSION } from '../db/schema';
+import { APP_VERSION } from '../version';
 import { useObservable } from '../state/observable';
 
 const ITEMS = [
@@ -23,12 +34,34 @@ export function Mine() {
     }
   });
   const [status, setStatus] = useState<string | null>(null);
+  const [library, setLibrary] = useState<{ total: number; custom: number; seedVersion: string | null } | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      const db = getDb();
+      const rows = await db.all<{ n: number }>('SELECT COUNT(*) AS n FROM foods WHERE archived = 0');
+      const custom = await db.all<{ n: number }>("SELECT COUNT(*) AS n FROM foods WHERE archived = 0 AND source = 'custom'");
+      const version = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'seed.version'");
+      setLibrary({ total: rows[0]?.n ?? 0, custom: custom[0]?.n ?? 0, seedVersion: version[0]?.value ?? null });
+    })();
+  }, [s.entries]);
+
+  useEffect(() => {
+    void (async () => {
+      const db = getDb();
+      const rows = await db.all<{ n: number }>('SELECT COUNT(*) AS n FROM foods WHERE archived = 0');
+      const custom = await db.all<{ n: number }>("SELECT COUNT(*) AS n FROM foods WHERE archived = 0 AND source = 'custom'");
+      const version = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'seed.version'");
+      setLibrary({ total: rows[0]?.n ?? 0, custom: custom[0]?.n ?? 0, seedVersion: version[0]?.value ?? null });
+    })();
+  }, [s.entries]);
 
   const exportBackup = async (): Promise<void> => {
     try {
       const db = getDb();
       const dump = await dumpTables(db);
-      const envelope = await encryptBackup({ app: 'nutriledger', created_at: new Date().toISOString(), tables: dump }, passphrase);
+      const manifest = await buildManifest(db, APP_VERSION);
+      const envelope = await encryptBackup({ manifest, tables: dump }, passphrase);
       const blob = new Blob([JSON.stringify(envelope)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -46,7 +79,20 @@ export function Mine() {
     try {
       const text = await file.text();
       const envelope = JSON.parse(text) as BackupEnvelope;
-      const payload = (await decryptBackup(envelope, passphrase)) as { tables?: Record<string, Record<string, unknown>[]> };
+      const raw = await decryptBackup(envelope, passphrase);
+      const seedRow = await getDb().all<{ value: string }>("SELECT value FROM settings WHERE key = 'seed.version'");
+      const checked = validatePayload(raw, { schemaVersion: SCHEMA_VERSION, seedVersion: seedRow[0]?.value ?? null });
+      if (!checked.ok) {
+        setStatus(`导入被拒绝：${checked.reason}`);
+        return;
+      }
+      const payload = { tables: checked.tables };
+      const aiKeys = findAiSettingsRows(checked.tables);
+      const warnings = [...checked.warnings];
+      if (aiKeys.length > 0) {
+        warnings.push(`备份里的 AI 配置不会导入（${aiKeys.join('、')}），导入后需在 AI 设置里重新填写并同意`);
+      }
+      if (warnings.length > 0) setStatus(warnings.join('；'));
       if (!payload.tables) throw new Error('备份内容不完整');
       const count = await restoreTables(getDb(), payload.tables);
       await refresh();
@@ -73,6 +119,15 @@ export function Mine() {
             <span class="cap">{item.todo}</span>
           </div>
         ))}
+        {library ? (
+          <div class="entry">
+            <span class="list">本地食物库</span>
+            <span class="cap">
+              {library.total} 条（自建 {library.custom}）
+              {library.seedVersion ? ` · 种子 ${library.seedVersion.slice(0, 8)}` : ' · 无种子版本'}
+            </span>
+          </div>
+        ) : null}
         <button class="entry" type="button" onClick={() => navigate('selfcheck')}>
           <span class="list">数据自检</span>
           <span class="cap">打开 →</span>

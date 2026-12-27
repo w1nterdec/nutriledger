@@ -11,19 +11,20 @@ export interface AiKeyStore {
 
 const STORAGE_KEY = 'nutriledger.ai.key';
 
+let webMemoryKey: string | null = null;
+
 export function createKeyStore(): AiKeyStore {
   if (!Capacitor.isNativePlatform()) {
-    let memory: string | null = null;
     return {
       persistent: false,
       async read() {
-        return memory;
+        return webMemoryKey;
       },
       async write(key: string) {
-        memory = key;
+        webMemoryKey = key;
       },
       async clear() {
-        memory = null;
+        webMemoryKey = null;
       },
     };
   }

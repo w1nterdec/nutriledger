@@ -1,23 +1,38 @@
 import { useState } from 'preact/hooks';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
+import { addEntries, searchFoods } from '../db/repo';
 import { getDb, state } from '../state/app';
-import { addEntries } from '../db/repo';
 import { createKeyStore } from '../ai/keyStore';
 import { consentValid, loadAiSettings } from '../ai/config';
 import { FAILURE_TEXT, identifyMeal } from '../ai/openaiCompat';
 import { reencodeImage, ImageDecodeError } from '../ai/exif';
-import { matchItems, confidenceOf, type MatchedItem } from '../ai/match';
-import { navigate } from '../router';
+import { confidenceOf, matchItems, type MatchedItem } from '../ai/match';
 import { mealTypeForHour } from '../db/repo';
+import { navigate } from '../router';
 import { roundKcal } from '../domain/round';
 
 type Phase = 'idle' | 'working' | 'confirm' | 'error';
+
+interface Row extends MatchedItem {
+  picking: boolean;
+  pickQuery: string;
+  picks: Awaited<ReturnType<typeof searchFoods>>;
+}
+
+const emptyRow = (item: MatchedItem['item']): Row => ({
+  item,
+  food: null,
+  score: 0,
+  picking: false,
+  pickQuery: '',
+  picks: [],
+});
 
 export function Photo() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [note, setNote] = useState<string | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [rows, setRows] = useState<MatchedItem[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
   const [dropped, setDropped] = useState<string[]>([]);
 
   const manual = (text: string): void => {
@@ -63,7 +78,8 @@ export function Photo() {
           endpoint: settings.endpoint,
           model: settings.model,
           apiKey: key,
-          boundHost: new URL(settings.endpoint).host,
+          // 用已同意的主机做钉扎，不是从端点现算
+          ...(settings.consentedHost ? { boundHost: settings.consentedHost } : {}),
           timeoutMs: 12_000,
         },
         re.dataUrl,
@@ -75,12 +91,12 @@ export function Photo() {
       }
 
       const matched = await matchItems(getDb(), result.items);
-      setRows(matched);
+      setRows(matched.map((row) => ({ ...emptyRow(row.item), ...row })));
       setDropped(result.dropped);
       setPhase('confirm');
       setNote(
-        matched.some((m) => !m.food)
-          ? '有菜名没在本地库找到，可在下方搜或先跳过；营养数字不猜。'
+        matched.some((row) => !row.food)
+          ? '有菜名没在本地库找到，可以点「改选」搜别的，或先删掉；营养数字不猜。'
           : null,
       );
     } catch (error) {
@@ -92,29 +108,49 @@ export function Photo() {
     }
   };
 
+  const repick = async (index: number, query: string): Promise<void> => {
+    const picks = query ? await searchFoods(getDb(), query, 5) : [];
+    setRows((prev) => prev.map((row, i) => (i === index ? { ...row, pickQuery: query, picks } : row)));
+  };
+
+  const choose = (index: number, foodId: string): void => {
+    setRows((prev) =>
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        const food = row.picks.find((f) => f.id === foodId) ?? null;
+        return { ...row, food, score: food ? 1 : row.score, picking: false, pickQuery: '', picks: [] };
+      }),
+    );
+  };
+
   const commit = async (): Promise<void> => {
-    const db = getDb();
     const usable = rows.filter((row) => row.food);
     if (usable.length === 0) {
       setNote('没有可入账的条目：先在本地库建这些食物，或改用手动记餐。');
       return;
     }
-    const mealType = mealTypeForHour(new Date().getHours());
-    await addEntries(
-      db,
-      usable.map((row, index) => ({
-        food: row.food!,
-        grams: row.item.grams,
-        key: `photo-${Date.now()}-${index}`,
-      })),
-      state.get().today,
-      mealType,
-    );
-    state.update((cur) => ({ ...cur, message: `拍照记入 ${usable.length} 项（估算）` }));
-    setRows([]);
-    setPreview(null);
-    setPhase('idle');
-    navigate('today');
+    try {
+      const mealType = mealTypeForHour(new Date().getHours());
+      await addEntries(
+        getDb(),
+        usable.map((row, index) => ({
+          food: row.food!,
+          grams: row.item.grams,
+          key: `photo-${Date.now()}-${index}`,
+          origin: 'estimated',
+          confidence: confidenceOf(row),
+        })),
+        state.get().today,
+        mealType,
+      );
+      state.update((cur) => ({ ...cur, message: `拍照记入 ${usable.length} 项（估算）` }));
+      setRows([]);
+      setPreview(null);
+      setPhase('idle');
+      navigate('today');
+    } catch (error) {
+      setNote(`入账失败：${(error as Error).message}。改小克数或删掉该项再试。`);
+    }
   };
 
   return (
@@ -182,7 +218,7 @@ export function Photo() {
                         {confidenceOf(row) === 'high' ? '高' : confidenceOf(row) === 'low' ? '低' : '中'}
                       </>
                     ) : (
-                      '本地库没有这条，跳过或手动搜索'
+                      '本地库没有这条，点「改选」搜一个，或删掉'
                     )}
                   </div>
                   <div class="d">
@@ -205,14 +241,43 @@ export function Photo() {
                       <span class="cap"> · 约 {roundKcal((row.food.kcal_100 * row.item.grams) / 100)} kcal</span>
                     ) : null}
                   </div>
+                  {row.picking ? (
+                    <div class="d" style="display:grid;gap:var(--sp-1)">
+                      <input
+                        class="search-input"
+                        placeholder="搜本地食物替换"
+                        value={row.pickQuery}
+                        onInput={(e) => void repick(index, (e.currentTarget as HTMLInputElement).value)}
+                      />
+                      {row.picks.map((food) => (
+                        <button class="cap" type="button" key={food.id} onClick={() => choose(index, food.id)}>
+                          {food.name}
+                          {food.kcal_100 != null ? ` · ${Math.round(food.kcal_100)} kcal/100g` : ' · 热量未知'}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                <button
-                  class="cap"
-                  type="button"
-                  onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-                >
-                  删
-                </button>
+                <div style="display:flex;gap:var(--sp-2);flex:none">
+                  <button
+                    class="cap"
+                    type="button"
+                    onClick={() =>
+                      setRows((prev) =>
+                        prev.map((r, i) => (i === index ? { ...r, picking: !r.picking, picks: [] } : r)),
+                      )
+                    }
+                  >
+                    改选
+                  </button>
+                  <button
+                    class="cap"
+                    type="button"
+                    onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
+                  >
+                    删
+                  </button>
+                </div>
               </div>
             ))}
           </div>

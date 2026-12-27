@@ -1,7 +1,7 @@
 {
   "name": "nutrition-app",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.6.0",
   "type": "module",
   "packageManager": "pnpm@12.15.0",
   "engines": {
@@ -19,7 +19,8 @@
     "predev": "node scripts/copy-wasm.mjs",
     "assert:prod": "node scripts/assert-prod.mjs",
     "seed:usda": "tsx tools/seed/build-usda.ts",
-    "seed:embed": "node scripts/embed-seed.mjs"
+    "seed:embed": "node scripts/embed-seed.mjs",
+    "build:release": "node scripts/embed-seed.mjs --require-seed && vite build && node scripts/embed-seed.mjs --dist"
   },
   "dependencies": {
     "@aparajita/capacitor-secure-storage": "8.0.1",

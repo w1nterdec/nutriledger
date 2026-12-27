@@ -149,7 +149,7 @@ export const SYSTEM_PROMPT =
   '输出 JSON：{"items":[{"name":"菜名","grams_low":整数,"grams_high":整数,"confidence":"high|medium|low"}]}。' +
   '无法判断的条目不要编造。';
 
-export type AiFailure = 'no_key' | 'offline' | 'timeout' | 'http' | 'parse';
+export type AiFailure = 'no_key' | 'offline' | 'timeout' | 'http' | 'parse' | 'bad_image';
 
 export interface AiCallResult {
   ok: boolean;

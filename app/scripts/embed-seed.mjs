@@ -7,6 +7,8 @@ const target = 'public/seed.json';
 
 mkdirSync('public', { recursive: true });
 
+const requireSeed = process.argv.includes('--require-seed');
+
 if (source && existsSync(source)) {
   const text = readFileSync(source, 'utf8');
   const rows = JSON.parse(text);
@@ -14,8 +16,12 @@ if (source && existsSync(source)) {
   writeFileSync(target, JSON.stringify({ version, rows }), 'utf8');
   console.log(`[embed-seed] 注入 ${rows.length} 条，version=${version} → ${target}`);
 } else {
+  if (requireSeed) {
+    console.error('[embed-seed] 发布构建必须有 SEED_JSON（仓外种子文件），否则拒绝打包');
+    process.exit(1);
+  }
+  console.error('[embed-seed] 警告：没有 SEED_JSON，本包带 0 条种子食物，只能用自建食物');
   writeFileSync(target, JSON.stringify({ version: 'empty', rows: [] }), 'utf8');
-  console.log('[embed-seed] 未提供 SEED_JSON，写入空种子库');
 }
 
 

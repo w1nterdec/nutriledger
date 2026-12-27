@@ -1,4 +1,4 @@
-import { NUTRIENTS, type Category, type MealType, type Origin, type Source } from './schema';
+import { NUTRIENTS, type Category, type Confidence, type MealType, type Origin, type Source } from './schema';
 import type { Snapshot } from '../domain/nutrition';
 import type { GoalsView } from '../domain/rules';
 import { DEFAULT_TARGETS } from '../domain/targets';
@@ -166,75 +166,106 @@ export interface SeedRow {
   license_note: string | null;
   fetched_at: string | null;
   aliases: { alias: string; kind: string }[];
+  portions?: { label: string; grams: number }[];
+}
+
+export interface SeedInstallResult {
+  inserted: number;
+  updated: number;
+  skipped: number;
+  errors: string[];
+}
+
+const SEED_COLUMNS = [
+  'name','name_norm','category','source','source_ref','state','basis','edible_pct',
+  'kcal_100','protein_100','fat_100','carb_100','fiber_100','sodium_100','calcium_100','iron_100',
+  'added_sugar_100','quality_flags','license_note','fetched_at',
+] as const;
+
+function seedValues(row: SeedRow): (string | number | null)[] {
+  return SEED_COLUMNS.map((col) => {
+    if (col === 'quality_flags') return JSON.stringify(row.quality_flags ?? []);
+    return (row as unknown as Record<string, string | number | null>)[col] ?? null;
+  });
+}
+
+async function writeSeedExtras(db: Db, row: SeedRow): Promise<void> {
+  const ts = now();
+  for (const alias of row.aliases ?? []) {
+    await db.run(
+      `INSERT OR IGNORE INTO food_aliases (id, food_id, alias, alias_norm, kind, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [`alias:${row.id}:${alias.alias}`, row.id, alias.alias, normName(alias.alias), alias.kind, ts],
+    );
+  }
+  for (const portion of row.portions ?? []) {
+    if (!Number.isFinite(portion.grams) || portion.grams <= 0) continue;
+    await db.run(
+      `INSERT OR REPLACE INTO food_portions (id, food_id, label, grams, is_default, source, created_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      [`portion:${row.id}:${portion.label}`, row.id, portion.label, portion.grams, row.source, ts],
+    );
+  }
 }
 
 export async function installSeed(
   db: Db,
   rows: readonly SeedRow[],
   version: string,
-): Promise<{ inserted: number; skipped: number }> {
+): Promise<SeedInstallResult> {
   const installed = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'seed.version'");
-  if (installed[0]?.value === version) return { inserted: 0, skipped: rows.length };
+  if (installed[0]?.value === version) {
+    return { inserted: 0, updated: 0, skipped: rows.length, errors: [] };
+  }
 
   let inserted = 0;
+  let updated = 0;
   let skipped = 0;
-  await withTransaction(db, async () => {
-    for (const row of rows) {
-      const exists = await db.all<{ id: string }>(
-        'SELECT id FROM foods WHERE source_ref = ? OR id = ?',
-        [row.source_ref, row.id],
-      );
-      if (exists[0]) {
-        skipped += 1;
-        continue;
-      }
-      await db.run(
-        `INSERT INTO foods (id, name, name_norm, category, source, source_ref, state, basis, edible_pct,
-           kcal_100, protein_100, fat_100, carb_100, fiber_100, sodium_100, calcium_100, iron_100,
-           added_sugar_100, quality_flags, license_note, fetched_at, pinned, archived, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
-        [
-          row.id,
-          row.name,
-          row.name_norm,
-          row.category,
-          row.source,
-          row.source_ref,
-          row.state,
-          row.basis,
-          row.edible_pct,
-          row.kcal_100,
-          row.protein_100,
-          row.fat_100,
-          row.carb_100,
-          row.fiber_100,
-          row.sodium_100,
-          row.calcium_100,
-          row.iron_100,
-          row.added_sugar_100,
-          JSON.stringify(row.quality_flags ?? []),
-          row.license_note,
-          row.fetched_at,
-          now(),
-          now(),
-        ],
-      );
-      const ts = now();
-      for (const alias of row.aliases ?? []) {
-        await db.run(
-          `INSERT OR IGNORE INTO food_aliases (id, food_id, alias, alias_norm, kind, created_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
-          [crypto.randomUUID(), row.id, alias.alias, normName(alias.alias), alias.kind, ts],
+  const errors: string[] = [];
+
+  for (const row of rows) {
+    // 逐行独立事务：一条坏数据只丢这一条，不能让整库灌不进
+    try {
+      await withTransaction(db, async () => {
+        const existing = await db.all<{ id: string; user_modified: number }>(
+          'SELECT id, user_modified FROM foods WHERE source_ref = ? OR id = ?',
+          [row.source_ref, row.id],
         );
-      }
-      inserted += 1;
+        if (existing[0]) {
+          if (existing[0].user_modified === 1) {
+            skipped += 1;
+            return;
+          }
+          const assignments = SEED_COLUMNS.map((c) => `${c} = ?`).join(', ');
+          await db.run(
+            `UPDATE foods SET ${assignments}, updated_at = ? WHERE id = ?`,
+            [...seedValues(row), now(), existing[0].id],
+          );
+          await writeSeedExtras(db, row);
+          updated += 1;
+          return;
+        }
+        await db.run(
+          `INSERT INTO foods (id, ${SEED_COLUMNS.join(', ')}, pinned, archived, created_at, updated_at)
+           VALUES (?, ${SEED_COLUMNS.map(() => '?').join(', ')}, 0, 0, ?, ?)`,
+          [row.id, ...seedValues(row), now(), now()],
+        );
+        await writeSeedExtras(db, row);
+        inserted += 1;
+      });
+    } catch (error) {
+      errors.push(`${row.name}: ${(error as Error).message}`);
     }
+  }
+
+  // 有失败就不记版本号：下次启动会重试，而不是把残库当成灌好了
+  if (errors.length === 0) {
     await db.run(
       "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('seed.version', ?, ?)",
       [version, now()],
     );
-  });
-  return { inserted, skipped };
+  }
+  return { inserted, updated, skipped, errors };
 }
 
 export async function searchFoods(db: Db, query: string, limit = 20): Promise<FoodRow[]> {
@@ -289,6 +320,8 @@ export async function addEntry(
     mealType: MealType;
     eatenAt?: string;
     origin?: Origin;
+    /** 置信档（拍照识别写入；手动入账留空） */
+    confidence?: Confidence | null;
     /** 幂等键：重试同一批不会重复入账 */
     id?: string;
   },
@@ -324,7 +357,7 @@ export async function addEntry(
       f.iron_100,
       f.added_sugar_100,
       input.origin ?? (f.source === 'custom' ? 'exact' : 'estimated'),
-      null,
+      input.confidence ?? null,
       ts,
       ts,
     ],
@@ -336,6 +369,8 @@ export interface BatchEntry {
   food: FoodRow;
   grams: number;
   key: string;
+  origin?: Origin;
+  confidence?: Confidence | null;
 }
 
 /** 一批入账：单事务 + 幂等 id，失败整体回滚、重试不重复 */
@@ -353,6 +388,8 @@ export async function addEntries(
         grams: item.grams,
         localDate,
         mealType,
+        ...(item.origin ? { origin: item.origin } : {}),
+        confidence: item.confidence ?? null,
         id: `basket:${item.key}`,
       });
       n += 1;
@@ -574,6 +611,18 @@ export async function addTemplateEntries(db: Db, templateId: string, localDate: 
 }
 
 /** 每日目标快照：公式版本与输入一并留痕，改目标不影响历史日 */
+export async function isOnboarded(db: Db): Promise<boolean> {
+  const rows = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'onboarding.done'");
+  return rows[0]?.value === '1';
+}
+
+export async function markOnboarded(db: Db): Promise<void> {
+  await db.run(
+    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('onboarding.done', '1', ?)",
+    [now()],
+  );
+}
+
 export async function snapshotDailyGoal(
   db: Db,
   localDate: string,
@@ -582,7 +631,7 @@ export async function snapshotDailyGoal(
   formulaVer = 'dris2023-macros-15-25-rest',
 ): Promise<void> {
   await db.run(
-    `INSERT OR IGNORE INTO daily_goal
+    `INSERT OR REPLACE INTO daily_goal
        (local_date, goal_id, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, fiber_g, sodium_mg, calcium_mg, iron_mg, formula_ver, basis_json, created_at)
      VALUES (?, 'default', ?, ?, ?, ?, ?, ?, 25, ?, 800, 12, ?, ?, ?)`,
     [
@@ -644,6 +693,7 @@ export async function saveGoalsFromProfile(
     sodium_mg: g.sodium_mg,
   };
   await snapshotDailyGoal(db, effectiveFrom, view, JSON.stringify({ inputs: profile }), 'dris2023-v1');
+  await markOnboarded(db);
   return view;
 }
 
@@ -733,7 +783,7 @@ export async function goalsForDate(db: Db, localDate: string): Promise<GoalsView
     sodium_mg: number | null;
     fiber_g: number | null;
     basis_json: string | null;
-  }>('SELECT * FROM goals WHERE effective_from <= ? ORDER BY effective_from DESC LIMIT 1', [localDate]);
+  }>('SELECT * FROM goals WHERE effective_from <= ? ORDER BY effective_from DESC, created_at DESC LIMIT 1', [localDate]);
   const snapshot = await db.all<{
     kcal: number; kcal_low: number; kcal_high: number; protein_g: number; fat_g: number; carb_g: number; sodium_mg: number | null;
   }>('SELECT * FROM daily_goal WHERE local_date = ?', [localDate]);

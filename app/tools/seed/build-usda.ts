@@ -1,7 +1,7 @@
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { CURATED_USDA, type CuratedUsda } from './curated/usda-foods';
 import { RECIPES } from './dishes';
 import { loadFoods, loadNutrients, toSeedFood, type FoodDescription } from './usda';
@@ -53,7 +53,9 @@ function main(): void {
     process.exit(1);
   }
   const outDir = resolve(out);
-  if (outDir.startsWith(REPO_ROOT)) {
+  const rel = relative(REPO_ROOT, outDir);
+  const inside = rel !== '' && !rel.startsWith('..') && !rel.startsWith(`..${sep}`) && rel.toLowerCase() !== outDir.toLowerCase();
+  if (inside || outDir === REPO_ROOT) {
     console.error(`产物目录在仓库内（${outDir}），公开仓不放种子数据，请换到仓外目录`);
     process.exit(1);
   }
@@ -66,12 +68,14 @@ function main(): void {
   const nutrients = loadNutrients(dir);
   const fetchedAt = '2018-04';
 
+  const curatedRows = CURATED_USDA.filter((x): x is CuratedUsda => Boolean(x));
+
   const seed: SeedFood[] = [];
   const descOf = new Map<string, string>();
   const unmatched: string[] = [];
   const rejected: string[] = [];
 
-  for (const curated of CURATED_USDA.filter((x): x is CuratedUsda => Boolean(x))) {
+  for (const curated of curatedRows) {
     const candidate = pick(curated, foods);
     if (!candidate) {
       unmatched.push(curated.zh);
@@ -162,6 +166,17 @@ function main(): void {
     seed.push(dish);
   }
 
+  // 同一 fdc_id 被两条中文菜复用会撞 source_ref，构建期直接失败
+  const seenRef = new Map<string, string>();
+  for (const row of seed) {
+    const prev = seenRef.get(row.source_ref ?? '');
+    if (prev && prev !== row.name) {
+      console.error(`策展表把同一来源给了两道菜：${prev} / ${row.name}（${row.source_ref}）`);
+      process.exit(1);
+    }
+    seenRef.set(row.source_ref ?? '', row.name);
+  }
+
   const nullRate: Record<string, number> = {};
   for (const label of US_NUTRIENT_LABELS) {
     const column = label as keyof SeedFood;
@@ -185,7 +200,7 @@ function main(): void {
     ],
     counts: {
       total: seed.length,
-      curated: CURATED_USDA.length,
+      curated: curatedRows.length,
       unmatched: unmatched.length,
       rejected: rejected.length,
       dishes: seed.filter((row) => row.source === 'recipe').length,

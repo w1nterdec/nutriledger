@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Capacitor } from '@capacitor/core';
-import { currentRoute, onRouteChange, type RouteKey } from './router';
-import { boot, installBundledSeed, state } from './state/app';
+import { currentRoute, navigate, onRouteChange, type RouteKey } from './router';
+import { boot, getDb, installBundledSeed, state } from './state/app';
+import { isOnboarded } from './db/repo';
 import { Dock } from './ui/Dock';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Today } from './pages/Today';
@@ -14,6 +15,7 @@ import { SelfCheck } from './pages/SelfCheck';
 import { Privacy } from './pages/Privacy';
 import { Photo } from './pages/Photo';
 import { AiSetup } from './pages/AiSetup';
+import { Onboarding } from './pages/Onboarding';
 
 const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   today: Today,
@@ -25,6 +27,7 @@ const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   privacy: Privacy,
   photo: Photo,
   aisetup: AiSetup,
+  onboarding: Onboarding,
 };
 
 export function App() {
@@ -36,9 +39,10 @@ export function App() {
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      for (let i = 0; i < 40 && !cancelled; i += 1) {
+      for (let i = 0; i < 150 && !cancelled; i += 1) {
         if (state.get().status === 'ready') {
           await installBundledSeed();
+          if (!(await isOnboarded(getDb())) && currentRoute().key === 'today') navigate('onboarding');
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));

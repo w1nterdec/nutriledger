@@ -15,7 +15,7 @@ import { navigate } from '../router';
 export function AiSetup() {
   const store = createKeyStore();
   const [settings, setSettings] = useState<AiSettings | null>(null);
-  const [keyMask, setKeyMask] = useState<string | null>(null);
+  const [keySaved, setKeySaved] = useState(false);
   const [keyInput, setKeyInput] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,8 +27,7 @@ export function AiSetup() {
       } catch {
         setSettings(null);
       }
-      const key = await store.read();
-      setKeyMask(key ? `${key.slice(0, 4)}••••${key.slice(-4)}` : null);
+      setKeySaved((await store.read()) !== null);
     })();
   }, []);
 
@@ -124,7 +123,7 @@ export function AiSetup() {
       </label>
 
       <label class="cap" style="display:block;margin-top:var(--sp-2)">
-        API Key{keyMask ? `（已保存 ${keyMask}）` : '（未设置）'}
+        API Key{keySaved ? '（已保存，不回显）' : '（未设置）'}
         <input
           class="search-input"
           style="margin:var(--sp-1) 0 0"
@@ -143,7 +142,7 @@ export function AiSetup() {
             setBusy(true);
             try {
               await store.write(keyInput.trim());
-              setKeyMask(`${keyInput.trim().slice(0, 4)}••••${keyInput.trim().slice(-4)}`);
+              setKeySaved(true);
               setKeyInput('');
               setStatus('Key 已保存。');
             } catch (error) {
@@ -160,7 +159,7 @@ export function AiSetup() {
           type="button"
           onClick={async () => {
             await store.clear();
-            setKeyMask(null);
+            setKeySaved(false);
             setStatus('Key 已删除。');
           }}
         >
@@ -174,9 +173,10 @@ export function AiSetup() {
       </div>
       <div class="card">
         <p class="cap" style="margin:0">
-          开启后，拍照识别时会把<strong>处理后的照片</strong>（已剥离 EXIF、不含定位）发往
+          开启后，拍照识别时会把<strong>处理后的照片</strong>（已剥离 EXIF、不含定位）发到
           <b> {host} </b>
-          的 {settings.model || '未填模型'}。不发日记、不发食物库、不发 Key。
+          的 {settings.model || '未填模型'}；API Key 会放在请求头里发往同一主机。
+          不发日记、不发食物库；换端点或模型需要重新同意。
         </p>
         <div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3)">
           <button

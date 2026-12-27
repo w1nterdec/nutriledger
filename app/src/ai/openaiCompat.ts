@@ -1,4 +1,5 @@
 import { parseAiResult, SYSTEM_PROMPT, type AiCallResult, type AiFailure } from './contract';
+import { isReencodedJpeg } from './exif';
 
 /**
  * OpenAI 兼容适配器（三档预设：OpenRouter / 国内兼容端点 / 自定义）。
@@ -25,7 +26,25 @@ export function checkEndpoint(endpoint: string): { ok: boolean; reason?: string 
   }
   if (url.protocol !== 'https:') return { ok: false, reason: '只允许 https 端点' };
   if (url.username || url.password) return { ok: false, reason: '端点里不能内嵌账号密码' };
+  if (isPrivateHost(url.hostname)) return { ok: false, reason: '不接受私网或回环地址' };
   return { ok: true };
+}
+
+/** 私网/回环判定：含 IPv4 缩写、IPv6 映射、链路本地与未指定地址 */
+export function isPrivateHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return true;
+  if (host === '0.0.0.0' || host === '::' || host === '[::]' || host === '::1' || host === '[::1]') return true;
+  const bare = host.replace(/^\[|\]$/g, '');
+  if (/^(0|127|10|169\.254|192\.168)\./.test(bare)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(bare)) return true;
+  if (/^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(bare)) return true;
+  if (bare.startsWith('fc') || bare.startsWith('fd') || bare.startsWith('fe80') || bare.startsWith('ff')) return true;
+  if (bare.includes('::ffff:')) {
+    const mapped = bare.split('::ffff:')[1] ?? '';
+    return isPrivateHost(mapped);
+  }
+  return false;
 }
 
 export const DEFAULT_TIMEOUT_MS = 12_000;
@@ -36,6 +55,8 @@ export async function identifyMeal(
   imageDataUrl: string,
 ): Promise<AiCallResult> {
   if (!config.apiKey) return { ok: false, items: [], dropped: [], failure: 'no_key' };
+  // 只接受本地重编码后的 JPEG：任何别的来源（原图/外链）一律拒绝上传
+  if (!isReencodedJpeg(imageDataUrl)) return { ok: false, items: [], dropped: [], failure: 'bad_image' };
 
   const endpointCheck = checkEndpoint(config.endpoint);
   if (!endpointCheck.ok) return { ok: false, items: [], dropped: [], failure: 'http' };
@@ -53,6 +74,7 @@ export async function identifyMeal(
   try {
     const response = await deps.fetchImpl(config.endpoint, {
       method: 'POST',
+      redirect: 'error',
       headers: {
         'content-type': 'application/json',
         authorization: `Bearer ${config.apiKey}`,
@@ -75,6 +97,11 @@ export async function identifyMeal(
       }),
     });
 
+    // 重定向一律不跟；即便被跟随，落地主机也必须等于已同意的主机
+    const landed = response.url ? new URL(response.url).host : new URL(config.endpoint).host;
+    if (config.boundHost && landed !== config.boundHost) {
+      return { ok: false, items: [], dropped: [], failure: 'http' };
+    }
     if (!response.ok) {
       return { ok: false, items: [], dropped: [], failure: response.status === 401 ? 'no_key' : 'http' };
     }
@@ -109,6 +136,7 @@ export const FAILURE_TEXT: Record<AiFailure, string> = {
   timeout: '识别超时（12 秒），走手动记餐。',
   http: '识别服务返回异常，走手动记餐。',
   parse: '返回内容无法解析，走手动记餐。',
+  bad_image: '图片不是本地重编码产物，拒绝上传，走手动记餐。',
 };
 
 /** 三档预设：都走 OpenAI 兼容 chat/completions，只是端点/模型不同 */

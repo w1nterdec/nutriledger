@@ -189,3 +189,24 @@ describe('记餐闭环（M1 仓储层）', () => {
     await db.close();
   });
 });
+
+import { isOnboarded, saveGoalsFromProfile } from './repo';
+
+describe('目标接线', () => {
+  it('三问写入目标历史与当日快照，改目标不影响历史日', async () => {
+    const db = await fresh();
+    expect(await isOnboarded(db)).toBe(false);
+    await saveGoalsFromProfile(db, { sex: 'female', ageBand: '18-29', activity: 'normal', direction: 'maintain' }, '2026-12-27');
+    expect(await isOnboarded(db)).toBe(true);
+    const today = await goalsForDate(db, '2026-12-27');
+    expect(today.kcal).not.toBe(2150);
+
+    // 改目标后，历史日仍是旧快照
+    await saveGoalsFromProfile(db, { sex: 'male', ageBand: '30-49', activity: 'sedentary', direction: 'lose' }, '2026-12-28');
+    const history = await goalsForDate(db, '2026-12-27');
+    expect(history.kcal).toBe(today.kcal);
+    const tomorrow = await goalsForDate(db, '2026-12-28');
+    expect(tomorrow.kcal).not.toBe(today.kcal);
+    await db.close();
+  });
+});

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+
+const IMAGE = 'data:image/jpeg;base64,' + 'A'.repeat(64);
 import { parseAiResult, pickGrams, stripNutritionFromName } from './contract';
 import { checkEndpoint, identifyMeal, type FetchLike } from './openaiCompat';
 
@@ -91,7 +93,7 @@ describe('端点与调用约束', () => {
       called += 1;
       return new Response('{}');
     };
-    const result = await identifyMeal({ fetchImpl }, { endpoint: 'https://x.example/v1', model: 'm', apiKey: '' }, 'data:image/jpeg;base64,AA');
+    const result = await identifyMeal({ fetchImpl }, { endpoint: 'https://x.example/v1', model: 'm', apiKey: '' }, IMAGE);
     expect(result.failure).toBe('no_key');
     expect(called).toBe(0);
   });
@@ -116,7 +118,7 @@ describe('端点与调用约束', () => {
     const result = await identifyMeal(
       { fetchImpl },
       { endpoint: 'https://api.example.com/v1/chat/completions', model: 'm', apiKey: 'k' },
-      'data:image/jpeg;base64,AA',
+      IMAGE,
     );
     expect(result.ok).toBe(true);
     expect(result.items[0]?.name).toBe('米饭');
@@ -125,7 +127,7 @@ describe('端点与调用约束', () => {
 
   it('401 / 超时 / 返回不可解析都降级，不抛异常', async () => {
     const unauthorized: FetchLike = async () => new Response('{}', { status: 401 });
-    const r1 = await identifyMeal({ fetchImpl: unauthorized }, { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k' }, 'data:image/jpeg;base64,AA');
+    const r1 = await identifyMeal({ fetchImpl: unauthorized }, { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k' }, IMAGE);
     expect(r1.failure).toBe('no_key');
 
     const hanging: FetchLike = (_url, init) =>
@@ -135,13 +137,13 @@ describe('端点与调用约束', () => {
     const r2 = await identifyMeal(
       { fetchImpl: hanging },
       { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k', timeoutMs: 20 },
-      'data:image/jpeg;base64,AA',
+      IMAGE,
     );
     expect(r2.failure).toBe('timeout');
 
     const garbage: FetchLike = async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: 'not json' } }] }), { status: 200 });
-    const r3 = await identifyMeal({ fetchImpl: garbage }, { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k' }, 'data:image/jpeg;base64,AA');
+    const r3 = await identifyMeal({ fetchImpl: garbage }, { endpoint: 'https://a.example/v', model: 'm', apiKey: 'k' }, IMAGE);
     expect(r3.failure).toBe('parse');
   });
 
@@ -154,7 +156,7 @@ describe('端点与调用约束', () => {
     const result = await identifyMeal(
       { fetchImpl },
       { endpoint: 'https://other.example/v1', model: 'm', apiKey: 'k', boundHost: 'api.example.com' },
-      'data:image/jpeg;base64,AA',
+      IMAGE,
     );
     expect(result.failure).toBe('http');
     expect(called).toBe(0);

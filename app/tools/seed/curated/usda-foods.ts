@@ -162,9 +162,6 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '大豆油', terms: ['oil', 'soybean', 'salad or cooking'], category: 'fat_oil' },
   { zh: '花生油', terms: ['oil', 'peanut', 'salad or cooking'], category: 'fat_oil' },
   { zh: '橄榄油', terms: ['oil', 'olive', 'salad or cooking'], category: 'fat_oil' },
-  ,
-
-
   { zh: '可乐', terms: ['carbonated beverage', 'cola'], category: 'drink_dessert' },
   { zh: '橙汁', terms: ['orange juice', 'raw'], category: 'drink_dessert' },
   { zh: '咖啡（黑）', terms: ['coffee', 'brewed'], category: 'drink_dessert' },
@@ -173,4 +170,4 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '白砂糖', terms: ['sugars', 'granulated'], category: 'drink_dessert' },
   { zh: '蜂蜜', terms: ['honey'], category: 'drink_dessert' },
   { zh: '黑巧克力', terms: ['chocolate', 'dark', '70-85%'], category: 'drink_dessert' },
-].filter(Boolean) as CuratedUsda[];
+];

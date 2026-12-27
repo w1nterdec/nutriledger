@@ -60,22 +60,68 @@ async function loadSqlJs(): Promise<SqlJsStatic> {
   return sqlJs;
 }
 
+const IDB_NAME = 'nutriledger-preview';
+const IDB_STORE = 'dbs';
+
+function openIdb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(IDB_NAME, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(IDB_STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbGet(key: string): Promise<Uint8Array | null> {
+  const idb = await openIdb();
+  return new Promise((resolve, reject) => {
+    const tx = idb.transaction(IDB_STORE, 'readonly');
+    const request = tx.objectStore(IDB_STORE).get(key);
+    request.onsuccess = () => resolve((request.result as Uint8Array | undefined) ?? null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function idbPut(key: string, value: Uint8Array): Promise<void> {
+  const idb = await openIdb();
+  return new Promise((resolve, reject) => {
+    const tx = idb.transaction(IDB_STORE, 'readwrite');
+    tx.objectStore(IDB_STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 export async function openWebDb(
   options: DbOpenOptions,
 ): Promise<{ db: Db; encryption: DbEncryptionState }> {
   const SQL = await loadSqlJs();
   const storageKey = `nutriledger:${options.database}`;
-  const saved = localStorage.getItem(storageKey);
-  const db: SqlJsDatabase = saved
-    ? new SQL.Database(new Uint8Array(JSON.parse(saved) as number[]))
-    : new SQL.Database();
 
-  const persist = (): void => {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(Array.from(db.export())));
-    } catch {
-      // 预览模式写不进去也不阻断
+  // 预览持久化走 IndexedDB：localStorage 只有约 5 MB，种子库一灌就写爆，之前会静默丢数据
+  let saved: Uint8Array | null = null;
+  try {
+    saved = await idbGet(storageKey);
+  } catch {
+    saved = null;
+  }
+  if (!saved) {
+    const legacy = localStorage.getItem(storageKey);
+    if (legacy) {
+      try {
+        saved = new Uint8Array(JSON.parse(legacy) as number[]);
+        localStorage.removeItem(storageKey);
+      } catch {
+        saved = null;
+      }
     }
+  }
+
+  const db: SqlJsDatabase = saved ? new SQL.Database(saved) : new SQL.Database();
+
+  let queue: Promise<void> = Promise.resolve();
+  const persist = (): void => {
+    queue = queue.then(() => idbPut(storageKey, db.export())).catch(() => undefined);
   };
 
   const query = <T,>(sql: string, params: SqlParams = []): T[] => {
@@ -110,7 +156,12 @@ export async function openWebDb(
       return typeof value === 'number' || typeof value === 'string' ? value : null;
     },
     async close() {
-      persist();
+      await queue;
+      try {
+        await idbPut(storageKey, db.export());
+      } catch {
+        // 预览模式写不进去也不阻断
+      }
       db.close();
     },
   };

@@ -5,6 +5,7 @@
  */
 import type { Db } from '../db/port';
 import { withTransaction } from '../db/port';
+import { SCHEMA_VERSION } from '../db/schema';
 
 export interface BackupHeader {
   v: 1;
@@ -230,9 +231,67 @@ export async function decryptBackup(envelope: BackupEnvelope, passphrase: string
   return JSON.parse(dec.decode(plain));
 }
 
+export interface BackupManifest {
+  app: string;
+  format: number;
+  schemaVersion: number;
+  appVersion: string;
+  seedVersion: string | null;
+  createdAt: string;
+}
+
+export interface BackupPayload {
+  manifest: BackupManifest;
+  tables: Record<string, Record<string, unknown>[]>;
+}
+
+export const BACKUP_FORMAT = 1;
+
+export async function buildManifest(db: Db, appVersion: string): Promise<BackupManifest> {
+  const rows = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'seed.version'");
+  return {
+    app: 'nutriledger',
+    format: BACKUP_FORMAT,
+    schemaVersion: SCHEMA_VERSION,
+    appVersion,
+    seedVersion: rows[0]?.value ?? null,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/** 导入前校验清单：格式、schema 版本必须一致；种子版本不同只提示不拒绝 */
+export function validatePayload(
+  payload: unknown,
+  current: { schemaVersion: number; seedVersion: string | null },
+): { ok: true; manifest: BackupManifest; tables: Record<string, Record<string, unknown>[]>; warnings: string[] } | { ok: false; reason: string } {
+  if (!payload || typeof payload !== 'object') return { ok: false, reason: '备份内容不是对象' };
+  const candidate = payload as Partial<BackupPayload>;
+  const manifest = candidate.manifest;
+  if (!manifest || typeof manifest !== 'object') return { ok: false, reason: '备份缺少清单' };
+  if (manifest.app !== 'nutriledger') return { ok: false, reason: '不是本应用的备份' };
+  if (manifest.format !== BACKUP_FORMAT) return { ok: false, reason: `备份格式版本不支持（${manifest.format}）` };
+  if (manifest.schemaVersion !== current.schemaVersion) {
+    return { ok: false, reason: `schema 版本不一致（备份 ${manifest.schemaVersion}，当前 ${current.schemaVersion}）` };
+  }
+  if (!candidate.tables || typeof candidate.tables !== 'object') return { ok: false, reason: '备份缺少数据表' };
+  const warnings: string[] = [];
+  if ((manifest.seedVersion ?? null) !== current.seedVersion) {
+    warnings.push(`种子库版本不同（备份 ${manifest.seedVersion ?? '无'}，当前 ${current.seedVersion ?? '无'}），食物数值可能对不上`);
+  }
+  return { ok: true, manifest, tables: candidate.tables, warnings };
+}
+
 export interface PreviewRow {
   table: string;
   rows: number;
+}
+
+/** 备份里的 AI 配置一律不导入：端点与同意必须由本机重新确认 */
+export function findAiSettingsRows(data: Record<string, Record<string, unknown>[]>): string[] {
+  const rows = data.settings ?? [];
+  return rows
+    .filter((row) => typeof row.key === 'string' && row.key.startsWith('ai.'))
+    .map((row) => row.key as string);
 }
 
 /** 导入前预览：只统计与校验，不写库 */
@@ -265,7 +324,7 @@ export async function restoreTables(
       await db.run(`DELETE FROM ${table}`);
     }
     for (const table of TABLES) {
-      const rows = data[table] ?? [];
+      const rows = table === 'settings' ? data[table]?.filter((r) => !(typeof r.key === 'string' && r.key.startsWith('ai.'))) ?? [] : (data[table] ?? []);
       for (const row of rows) {
         const cols = Object.keys(row);
         if (cols.length === 0) continue;
