@@ -23,5 +23,21 @@ export interface DbOpenOptions {
   passphrase?: string;
 }
 
+/** 事务包装：多步写库要么全成要么全回滚，不留半入账 */
+export async function withTransaction(db: Db, fn: () => Promise<void>): Promise<void> {
+  await db.exec('BEGIN');
+  try {
+    await fn();
+    await db.exec('COMMIT');
+  } catch (error) {
+    try {
+      await db.exec('ROLLBACK');
+    } catch {
+      // 回滚失败时保留原始错误
+    }
+    throw error;
+  }
+}
+
 /** 实际生效的加密状态；'unavailable' 必须在界面上明示，不宣称本地加密 */
 export type DbEncryptionState = 'enabled' | 'unavailable';

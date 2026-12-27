@@ -81,9 +81,9 @@ export function Analysis() {
             <h2>热量</h2>
             <span>条形为每天摄入</span>
           </div>
-          <div style="display:flex;align-items:flex-end;gap:var(--sp-2);height:96px">
+          <div style="display:flex;align-items:flex-end;gap:var(--sp-2);height:120px;margin-top:var(--sp-4)">
             {week.map((d) => {
-              const h = d.kcal === null ? 0 : Math.max(4, Math.round((d.kcal / max) * 88));
+              const h = d.kcal === null ? 0 : Math.max(4, Math.round((d.kcal / max) * 68));
               return (
                 <div key={d.date} style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:4px">
                   <span class="cap" style="text-align:center">

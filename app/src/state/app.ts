@@ -2,7 +2,7 @@ import { observable } from './observable';
 import type { Db } from '../db/port';
 import { migrate } from '../db/migrate';
 import {
-  addEntry,
+  addEntries,
   addTemplateEntries,
   copyDay,
   createCustomFood as createFood,
@@ -86,7 +86,38 @@ export const getDb = (): Db => {
   return db;
 };
 
-const BASKET_KEY = 'nutriledger.basket.v1';
+const BASKET_KEY = 'nutriledger:basket';
+
+/** 输入校验（P0）：克数与名称上下限，防手滑与超长文本 */
+export const LIMITS = {
+  gramsMin: 1,
+  gramsMax: 5000,
+  nameMax: 40,
+} as const;
+
+export function validateGrams(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number.parseFloat(String(value));
+  if (!Number.isFinite(n)) throw new Error('克数要填数字');
+  if (n < LIMITS.gramsMin || n > LIMITS.gramsMax) {
+    throw new Error(`克数要在 ${LIMITS.gramsMin}–${LIMITS.gramsMax} g 之间`);
+  }
+  return n;
+}
+
+export function validateName(value: string): string {
+  const name = value.trim();
+  if (name.length === 0) throw new Error('名称不能为空');
+  if (name.length > LIMITS.nameMax) throw new Error(`名称最多 ${LIMITS.nameMax} 个字`);
+  return name;
+}
+
+export function validateNutrient(value: string): number | null {
+  if (value.trim() === '') return null;
+  const n = Number.parseFloat(value);
+  if (!Number.isFinite(n)) throw new Error('营养值要填数字或留空');
+  if (n < 0) throw new Error('营养值不能为负');
+  return n;
+}
 
 function loadBasket(): BasketItem[] {
   try {
@@ -185,18 +216,22 @@ export async function search(query: string): Promise<void> {
 }
 
 export function addToBasket(food: FoodRow, grams = 100): void {
+  const safeGrams = validateGrams(grams);
   const current = state.get();
   const existing = current.basket.find((b) => b.food.id === food.id);
   const basket = existing
-    ? current.basket.map((b) => (b.food.id === food.id ? { ...b, grams: b.grams + grams } : b))
-    : [...current.basket, { key: crypto.randomUUID(), food, grams }];
+    ? current.basket.map((b) =>
+        b.food.id === food.id ? { ...b, grams: validateGrams(Math.min(b.grams + safeGrams, LIMITS.gramsMax)) } : b,
+      )
+    : [...current.basket, { key: crypto.randomUUID(), food, grams: safeGrams }];
   saveBasket(basket);
   state.set({ ...current, basket });
 }
 
 export function setBasketGrams(key: string, grams: number): void {
   const current = state.get();
-  const basket = current.basket.map((b) => (b.key === key ? { ...b, grams } : b));
+  const safe = validateGrams(grams);
+  const basket = current.basket.map((b) => (b.key === key ? { ...b, grams: safe } : b));
   saveBasket(basket);
   state.set({ ...current, basket });
 }
@@ -213,14 +248,16 @@ export function clearBasket(): void {
   state.set({ ...state.get(), basket: [] });
 }
 
-/** 确认入账：只有这一步写库 */
+/** 确认入账：单事务批写；id 幂等，重试不重复 */
 export async function commitBasket(mealType: MealType): Promise<number> {
   const current = state.get();
   if (!db || current.basket.length === 0) return 0;
-  for (const item of current.basket) {
-    await addEntry(db, { food: item.food, grams: item.grams, localDate: current.today, mealType });
-  }
-  const n = current.basket.length;
+  const items = current.basket.map((item) => ({
+    food: item.food,
+    grams: validateGrams(item.grams),
+    key: item.key,
+  }));
+  const n = await addEntries(db, items, current.today, mealType);
   clearBasket();
   await refresh();
   await sinkTemplatesToday();

@@ -33,8 +33,10 @@ export function App() {
         return openDeviceDb({ database: 'nutriledger', encrypted: false });
       }
       const opened = await openWebDb({ database: 'nutriledger', encrypted: false });
-      // Web 预览/E2E 调试口：只读查询，便于自动化验收；原生包不挂
-      (window as unknown as { __nutriDb?: unknown }).__nutriDb = opened.db;
+      // 仅开发构建暴露调试口；生产包（含 APK）不带
+      if (import.meta.env.DEV) {
+        (window as unknown as { __nutriDb?: unknown }).__nutriDb = opened.db;
+      }
       return opened;
     });
   }, []);

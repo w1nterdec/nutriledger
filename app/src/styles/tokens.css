@@ -1,31 +1,31 @@
-/* 设计令牌 — 来源：设计稿-v3-奶油宋体.html + 功能优化清单-v3.md §四
-   九档字号、四档字距、六档间距、六档圆角，不新增档位。 */
+/* 设计令牌 —— 纯白 + 液态玻璃（本版口径，来源见 docs/功能优化清单-v3.md §四）
+   九档字号、四档字距、六档间距、六档圆角不变；配色由奶油底改为纯白分层。 */
 :root {
-  /* 底色 */
-  --page: #e7dfcd;
-  --paper: #faf6ec;
-  --card: #fffdf7;
+  /* 底色：全白，层级靠发丝边 + 柔影，不靠底色差 */
+  --page: #ffffff;
+  --paper: #ffffff;
+  --card: #ffffff;
 
   /* 文字 */
-  --ink: #27251f;
-  --muted: #6f6653; /* 对纸面 5.26:1（计算值） */
-  --faint: #b3a98f; /* 仅装饰，禁作文字色 */
+  --ink: #18211c;
+  --muted: #5c665f;
+  --faint: rgba(24, 33, 28, 0.28); /* 仅装饰，禁作文字色 */
 
   /* 线与轨道 */
-  --line: #e4dcc8;
-  --line2: #efe8d6;
-  --track: #d8cca9;
+  --line: rgba(24, 33, 28, 0.1);
+  --line2: rgba(24, 33, 28, 0.06);
+  --track: #e7ece8;
 
   /* 绿家族：蛋白=深绿 碳水=中绿 脂肪=浅绿 */
   --green: #365f47;
-  --carb: #74917a;
-  --fat: #a9bca4;
+  --carb: #64866d;
+  --fat: #8ca88f;
 
   /* 状态色（必带文字/形状，不单靠颜色） */
-  --gold: #96622e;
-  --clay: #a35a33;
-  --gold-bg: #fbf3e4;
-  --green-bg: #edf2ea;
+  --gold: #85551f;
+  --clay: #9c4f2b;
+  --gold-bg: #fbf4e9;
+  --green-bg: #eef4ef;
 
   /* 字体 */
   --serif: 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', serif;
@@ -65,9 +65,20 @@
   --r-5: 20px;
   --r-full: 999px;
 
-  /* 阴影两档：只给浮起层 */
-  --sh-1: 0 1px 2px rgba(39, 37, 31, 0.06);
-  --sh-2: 0 8px 24px rgba(39, 37, 31, 0.12);
+  /* 阴影：白底上分层的唯一手段 */
+  --sh-1: 0 1px 2px rgba(24, 33, 28, 0.06);
+  --sh-2: 0 8px 24px rgba(24, 33, 28, 0.1);
+  --sh-card: 0 1px 1px rgba(24, 33, 28, 0.04), 0 8px 24px rgba(24, 33, 28, 0.06);
+
+  /* 液态玻璃（只给 dock / plusmenu 这类浮起层） */
+  --glass-fill: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.52) 100%);
+  --glass-solid: rgba(255, 255, 255, 0.92); /* 不支持 backdrop-filter 时的兜底 */
+  --glass-border: rgba(24, 33, 28, 0.08);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 12px 32px rgba(24, 33, 28, 0.12), 0 2px 8px rgba(24, 33, 28, 0.06);
+  --glass-blur: blur(22px) saturate(165%);
+  --glass-idle-text: #5f6b62;
+  --pill-fill: linear-gradient(180deg, #ffffff 0%, #eef4ef 100%);
 
   /* 热区 */
   --hit: 44px;

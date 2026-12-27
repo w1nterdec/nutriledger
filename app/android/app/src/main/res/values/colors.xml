@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 纯白版配色：状态栏/导航栏/启动底一律白 -->
+    <color name="appWhite">#FFFFFFFF</color>
+    <color name="colorPrimary">#FF365F47</color>
+    <color name="colorPrimaryDark">#FF2F5340</color>
+    <color name="colorAccent">#FF365F47</color>
+    <color name="splashBackground">#FFFFFFFF</color>
+</resources>

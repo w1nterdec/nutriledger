@@ -271,7 +271,9 @@ export function Today() {
         </div>
       ) : null}
 
-      {s.message ? <p class="cap" style="margin-top:var(--sp-3)">{s.message}</p> : null}
+      <p class="cap" aria-live="polite" style="margin-top:var(--sp-3);min-height:1.2em">
+        {s.message ?? ''}
+      </p>
       {dateParam ? <p class="cap">当前查看 {dateParam}</p> : null}
     </div>
   );

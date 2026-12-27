@@ -64,7 +64,7 @@
   gap: var(--sp-2);
   padding: var(--sp-2) 0;
   white-space: nowrap;
-  border-bottom: 1px solid var(--line2);
+  border-bottom: 1px solid var(--line);
   font-size: var(--fs-meta);
   color: var(--muted);
   letter-spacing: var(--ls1);
@@ -135,8 +135,8 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  padding: var(--sp-2) 0;
-  border-bottom: 1px solid var(--line2);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .combo:last-of-type {
@@ -190,8 +190,8 @@
 .meal {
   display: flex;
   gap: var(--sp-3);
-  padding: var(--sp-2) 0;
-  border-bottom: 1px solid var(--line2);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line);
   align-items: center;
   width: 100%;
   text-align: left;
@@ -270,6 +270,7 @@
   letter-spacing: var(--ls1);
   background: var(--green-bg);
   color: var(--green);
+  box-shadow: inset 0 0 0 1px rgba(54, 95, 71, 0.12);
   vertical-align: 2px;
   margin-left: var(--sp-2);
   white-space: nowrap;
@@ -282,7 +283,7 @@
   color: var(--gold);
 }
 
-/* ═════════ 岛式导航（深色胶囊 + 滑动胶囊） ═════════ */
+/* ═════════ 岛式导航：浅色液态玻璃 ═════════ */
 .dock {
   position: fixed;
   left: var(--sp-5);
@@ -290,12 +291,12 @@
   bottom: calc(var(--sp-4) + env(safe-area-inset-bottom));
   height: 64px;
   z-index: 20;
-  background: rgba(39, 37, 31, 0.88);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(250, 246, 236, 0.22);
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
   border-radius: var(--r-full);
-  box-shadow: var(--sh-2);
+  box-shadow: var(--glass-shadow), var(--glass-hi);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   max-width: 560px;
@@ -308,7 +309,9 @@
   width: 52px;
   height: 48px;
   border-radius: var(--r-full);
-  background: var(--paper);
+  background: var(--pill-fill);
+  border: 1px solid var(--green);
+  box-shadow: 0 1px 2px rgba(24, 33, 28, 0.08);
   z-index: 0;
   /* 弹簧只给手感 */
   transition: left 340ms cubic-bezier(0.34, 1.4, 0.64, 1);
@@ -319,7 +322,7 @@
 .dock__plus {
   position: relative;
   z-index: 1;
-  color: #c9c0aa;
+  color: var(--glass-idle-text);
   font-size: var(--fs-cap);
   letter-spacing: var(--ls2);
   text-indent: var(--ls2);
@@ -338,7 +341,7 @@
 }
 
 .dock__item.is-active {
-  color: var(--ink);
+  color: var(--green);
   font-weight: 600;
 }
 
@@ -350,17 +353,20 @@
 .dock__plus {
   letter-spacing: 0;
   text-indent: 0;
+  color: var(--glass-idle-text);
 }
 
+/* 中央「记一餐」：唯一实心绿锚点 */
 .dock__plus-ic {
   width: 36px;
   height: 36px;
   border-radius: var(--r-full);
-  background: var(--green);
-  color: #fffdf7;
+  background: linear-gradient(180deg, #3f6d52 0%, #2f5340 100%);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 4px 12px rgba(54, 95, 71, 0.32);
   transition: transform 340ms cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
@@ -368,7 +374,7 @@
   transform: rotate(45deg);
 }
 
-/* ＋ 展开：常吃 / 拍照 / 搜索，入口只此一处 */
+/* ＋ 展开：三路菜单，同为玻璃层 */
 .plusmenu {
   position: fixed;
   left: var(--sp-5);
@@ -379,6 +385,13 @@
   gap: var(--sp-2);
   max-width: 560px;
   margin: 0 auto;
+  padding: var(--sp-1);
+  border-radius: calc(var(--r-3) + var(--sp-1));
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), var(--glass-hi);
   opacity: 0;
   transform: translateY(8px);
   pointer-events: none;
@@ -391,23 +404,30 @@
   pointer-events: auto;
 }
 
+/* 不支持 backdrop-filter：给足不透明度兜底，别让文字飘在内容上 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dock,
+  .plusmenu {
+    background: var(--glass-solid);
+  }
+}
+
 .plusmenu button {
   flex: 1;
   min-height: var(--hit);
-  background: var(--card);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: none;
   border-radius: var(--r-3);
   font-size: var(--fs-body);
   letter-spacing: var(--ls2);
   text-indent: var(--ls2);
-  box-shadow: var(--sh-1);
   line-height: 1.4;
+  color: var(--ink);
 }
 
 .plusmenu button.main {
-  background: var(--green);
-  border-color: var(--green);
-  color: #fffdf7;
+  background: linear-gradient(180deg, #3f6d52 0%, #2f5340 100%);
+  color: #ffffff;
   font-weight: 600;
 }
 
@@ -427,7 +447,7 @@
   gap: var(--sp-3);
   min-height: var(--hit);
   padding: var(--sp-2) var(--sp-4);
-  border-bottom: 1px solid var(--line2);
+  border-bottom: 1px solid var(--line);
 }
 
 .entry:last-child {
@@ -472,8 +492,9 @@
   min-height: 48px;
   width: 100%;
   border-radius: var(--r-3);
-  background: var(--green);
-  color: #fffdf7;
+  background: linear-gradient(180deg, #3f6d52 0%, #2f5340 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(54, 95, 71, 0.24);
   font-size: var(--fs-list);
   font-weight: 600;
   letter-spacing: var(--ls2);

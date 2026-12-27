@@ -3,32 +3,17 @@ import { Capacitor } from '@capacitor/core';
 import { runSelfCheck, type CheckStep, type SelfCheckDeps } from '../db/selfcheck';
 import { navigate } from '../router';
 
-async function clearWebStorage(): Promise<void> {
-  try {
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-  } catch {
-    // 忽略：清不掉不影响结论
-  }
-  if (typeof caches !== 'undefined') {
-    const keys = await caches.keys();
-    await Promise.all(keys.map((key) => caches.delete(key)));
-  }
-}
+/** 自检用独立库名：绝不碰主库，也不清任何 WebView 存储 */
+const SELFCHECK_DB = 'nutriledger-selfcheck';
 
 function makeDeps(): { deps: SelfCheckDeps; native: boolean } {
   const native = Capacitor.isNativePlatform();
   const deps: SelfCheckDeps = {
     open: async (options) => {
-      if (!native) {
-        // 浏览器里没有原生 SQLite；内存替身只在测试里用，不进应用包
-        throw new Error('浏览器环境没有原生 SQLite，自检结果只能在真机上作数');
-      }
-      // 动态引入：SQLite 插件只在自检页加载，不进首屏包
-      const { openDeviceDb } = await import('../db/capDb');
-      return openDeviceDb(options);
+      const { openDeviceDb, openWebDb } = await import('../db/capDb');
+      if (native) return openDeviceDb(options);
+      return openWebDb(options);
     },
-    clearWebStorage,
   };
   return { deps, native };
 }
@@ -43,10 +28,11 @@ export function SelfCheck() {
   const [runId, setRunId] = useState(0);
 
   useEffect(() => {
+    if (runId === 0) return;
     let cancelled = false;
     setRunning(true);
     void runSelfCheck(deps, {
-      database: 'nutriledger',
+      database: SELFCHECK_DB,
       encrypted: passphrase.length > 0,
       ...(passphrase.length > 0 ? { passphrase } : {}),
     })
@@ -54,9 +40,7 @@ export function SelfCheck() {
         if (!cancelled) setSteps(result);
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
-          setSteps([{ id: 'fatal', label: '自检中断', status: 'fail', detail: String(error) }]);
-        }
+        if (!cancelled) setSteps([{ id: 'fatal', label: '自检中断', status: 'fail', detail: String(error) }]);
       })
       .finally(() => {
         if (!cancelled) setRunning(false);
@@ -64,7 +48,10 @@ export function SelfCheck() {
     return () => {
       cancelled = true;
     };
-  }, [deps, passphrase, runId]);
+    // 只按「跑一次」触发：改口令不逐字重跑
+  }, [deps, runId]);
+
+  const failed = steps.filter((s) => s.status === 'fail').length;
 
   return (
     <div class="page">
@@ -81,8 +68,8 @@ export function SelfCheck() {
 
       <p class="note">
         {native
-          ? '本机跑的是原生 SQLite：下面每项都直接读写数据库。'
-          : '浏览器里没有原生 SQLite，这一页只会报「打开失败」——真机结果才算数。'}
+          ? '用独立自检库跑，不碰你的日记数据，也不清任何缓存。'
+          : '浏览器里跑的是 sql.js 预览库，真机结果才算数。'}
       </p>
 
       <div class="search-input" style="margin-top:var(--sp-3)">
@@ -97,7 +84,7 @@ export function SelfCheck() {
 
       <div class="sec">
         <h2>结果</h2>
-        <span>{running ? '运行中…' : `${steps.filter((s) => s.status === 'fail').length} 项未通过`}</span>
+        <span aria-live="polite">{running ? '运行中…' : steps.length === 0 ? '还没跑' : `${failed} 项未通过`}</span>
       </div>
 
       <div>
@@ -112,12 +99,12 @@ export function SelfCheck() {
             </div>
           </div>
         ))}
-        {steps.length === 0 && !running ? <p class="empty">还没有结果。</p> : null}
+        {steps.length === 0 && !running ? <p class="empty">点下面的按钮开始。</p> : null}
       </div>
 
       <div style="margin-top:var(--sp-5);display:grid;gap:var(--sp-2)">
         <button class="btn" type="button" disabled={running} onClick={() => setRunId((v) => v + 1)}>
-          {running ? '运行中…' : '再跑一次'}
+          {running ? '运行中…' : '跑一次自检'}
         </button>
       </div>
 

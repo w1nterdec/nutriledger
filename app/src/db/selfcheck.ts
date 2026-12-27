@@ -2,8 +2,11 @@ import type { Db, DbEncryptionState, DbOpenOptions } from './port';
 import { migrate } from './migrate';
 
 /**
- * 真机自检（第 1 步验收门）：把「建库 / 落盘 / 加密状态 / 清 WebView 存储不影响数据」
- * 四件事变成屏幕上可读的结果，不需要拉 adb 也知道过没过。
+ * 真机自检（数据层验收）：建库 / 迁移 / 写入 / 重开复读。
+ * 三条纪律（P0）：
+ * - 用独立数据库名，绝不碰主库连接，也不清 WebView 存储
+ * - 只在用户点「跑一次」时执行，改口令不逐字重跑
+ * - 每一步都 try/catch，失败如实显示，不抛异常给页面
  */
 export type StepStatus = 'pass' | 'fail' | 'info';
 
@@ -16,11 +19,10 @@ export interface CheckStep {
 
 export interface SelfCheckDeps {
   open(options: DbOpenOptions): Promise<{ db: Db; encryption: DbEncryptionState }>;
-  /** 清 WebView 侧存储（localStorage / sessionStorage / Cache Storage） */
-  clearWebStorage(): Promise<void>;
 }
 
 export interface SelfCheckOptions {
+  /** 自检专用库名，不要传主库 */
   database: string;
   encrypted: boolean;
   passphrase?: string;
@@ -28,34 +30,34 @@ export interface SelfCheckOptions {
 
 const PROBE_PREFIX = 'selfcheck:';
 
-export async function runSelfCheck(
-  deps: SelfCheckDeps,
-  options: SelfCheckOptions,
-): Promise<CheckStep[]> {
+export async function runSelfCheck(deps: SelfCheckDeps, options: SelfCheckOptions): Promise<CheckStep[]> {
   const steps: CheckStep[] = [];
   const push = (step: CheckStep): void => {
     steps.push(step);
   };
 
-  let db: Db | null = null;
-  const dbOptions: DbOpenOptions = options.passphrase
+  const openOptions: DbOpenOptions = options.passphrase
     ? { database: options.database, encrypted: options.encrypted, passphrase: options.passphrase }
     : { database: options.database, encrypted: options.encrypted };
 
+  let db: Db | null = null;
+  let encryption: DbEncryptionState = 'unavailable';
+
   try {
-    const opened = await deps.open(dbOptions);
+    const opened = await deps.open(openOptions);
     db = opened.db;
+    encryption = opened.encryption;
     push({
       id: 'open',
-      label: '打开数据库',
+      label: '打开自检库（独立于主库）',
       status: 'pass',
       detail:
-        opened.encryption === 'enabled'
+        encryption === 'enabled'
           ? '已用口令加密打开'
           : '以未加密方式打开（无口令/安全存储未落地，界面上不得声称加密）',
     });
   } catch (error) {
-    push({ id: 'open', label: '打开数据库', status: 'fail', detail: String(error) });
+    push({ id: 'open', label: '打开自检库', status: 'fail', detail: String(error) });
     return steps;
   }
 
@@ -64,13 +66,13 @@ export async function runSelfCheck(
     push({ id: 'migrate', label: `迁移到 schema v${version}`, status: 'pass', detail: `user_version = ${version}` });
   } catch (error) {
     push({ id: 'migrate', label: '执行迁移', status: 'fail', detail: String(error) });
-    await db.close();
+    await safeClose(db);
     return steps;
   }
 
   const probeId = `${PROBE_PREFIX}${Date.now()}`;
   try {
-    await db.run('INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)', [
+    await db.run('INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)', [
       probeId,
       'ok',
       new Date().toISOString(),
@@ -86,34 +88,17 @@ export async function runSelfCheck(
       id: 'read',
       label: '读回探针',
       status: before > 0 ? 'pass' : 'fail',
-      detail: `库内自检记录 ${before} 条（重启一次会 +1，说明数据落盘）`,
+      detail: `库内自检记录 ${before} 条（每跑一次 +1，说明写进去了）`,
     });
   } catch (error) {
     push({ id: 'read', label: '读回探针', status: 'fail', detail: String(error) });
   }
 
-  try {
-    await deps.clearWebStorage();
-    const after = await countProbes(db);
-    push({
-      id: 'webcache',
-      label: '清空 WebView 存储后再读',
-      status: after > 0 ? 'pass' : 'fail',
-      detail: after > 0 ? `仍有 ${after} 条：数据不依赖 WebView 缓存` : '清缓存后数据丢失，数据层不可靠',
-    });
-  } catch (error) {
-    push({ id: 'webcache', label: '清空 WebView 存储后再读', status: 'fail', detail: String(error) });
-  }
+  await safeClose(db);
+  db = null;
 
   try {
-    await db.close();
-    db = null;
-  } catch {
-    // 关闭失败不阻断后续重开
-  }
-
-  try {
-    const reopened = await deps.open(dbOptions);
+    const reopened = await deps.open(openOptions);
     db = reopened.db;
     const count = await countProbes(db);
     push({
@@ -126,13 +111,7 @@ export async function runSelfCheck(
     push({ id: 'reopen', label: '关闭并重新打开', status: 'fail', detail: String(error) });
   }
 
-  if (db) {
-    try {
-      await db.close();
-    } catch {
-      // 忽略
-    }
-  }
+  await safeClose(db);
 
   const failed = steps.filter((s) => s.status === 'fail').length;
   push({
@@ -140,7 +119,9 @@ export async function runSelfCheck(
     label: failed === 0 ? '全部通过' : `${failed} 项未通过`,
     status: failed === 0 ? 'pass' : 'fail',
     detail:
-      '加密「库文件用普通 sqlite3 打不开」一项仍需在电脑侧用 adb 取库文件复核，应用内只能报加密开关状态。',
+      encryption === 'enabled'
+        ? '加密已开：可在电脑侧 adb 取库文件用 sqlite3 打开复核（应报 not a database）。'
+        : '加密「库文件用普通 sqlite3 打不开」一项仍需在电脑侧用 adb 取库文件复核；应用内只能报加密开关状态。',
   });
 
   return steps;
@@ -150,4 +131,13 @@ async function countProbes(db: Db): Promise<number> {
   const value = await db.scalar("SELECT COUNT(*) FROM settings WHERE key LIKE 'selfcheck:%'");
   const n = typeof value === 'string' ? Number.parseInt(value, 10) : Number(value);
   return Number.isFinite(n) ? n : 0;
+}
+
+async function safeClose(db: Db | null): Promise<void> {
+  if (!db) return;
+  try {
+    await db.close();
+  } catch {
+    // 关不掉也不影响结论
+  }
 }

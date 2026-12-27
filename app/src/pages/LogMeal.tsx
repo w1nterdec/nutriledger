@@ -181,7 +181,7 @@ export function LogMeal() {
             <div class="body">
               <div class="n">
                 {food.name}
-                <span class="tag" style="background:var(--paper);color:var(--muted)">
+                <span class="tag">
                   {CATEGORY_LABEL[food.category]}
                 </span>
               </div>

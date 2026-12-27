@@ -2,7 +2,7 @@ import { NUTRIENTS, type Category, type MealType, type Origin, type Source } fro
 import type { Snapshot } from '../domain/nutrition';
 import type { GoalsView } from '../domain/rules';
 import { DEFAULT_TARGETS } from '../domain/targets';
-import type { Db } from './port';
+import { withTransaction, type Db } from './port';
 
 /** 仓储层：唯一碰 SQL 的地方；页面只调这些函数（换插件不动页面） */
 
@@ -175,14 +175,16 @@ export async function addEntry(
     mealType: MealType;
     eatenAt?: string;
     origin?: Origin;
+    /** 幂等键：重试同一批不会重复入账 */
+    id?: string;
   },
 ): Promise<string> {
   if (!Number.isFinite(input.grams) || input.grams <= 0) throw new Error('克数必须为正');
-  const id = crypto.randomUUID();
+  const id = input.id ?? crypto.randomUUID();
   const ts = now();
   const f = input.food;
   await db.run(
-    `INSERT INTO meal_entries
+    `INSERT OR IGNORE INTO meal_entries
        (id, local_date, meal_type, eaten_at, food_id, food_name_snapshot, category_snapshot, source_snapshot,
         grams, snap_kcal_100, snap_protein_100, snap_fat_100, snap_carb_100, snap_fiber_100,
         snap_sodium_100, snap_calcium_100, snap_iron_100, snap_added_sugar_100,
@@ -216,6 +218,35 @@ export async function addEntry(
   return id;
 }
 
+export interface BatchEntry {
+  food: FoodRow;
+  grams: number;
+  key: string;
+}
+
+/** 一批入账：单事务 + 幂等 id，失败整体回滚、重试不重复 */
+export async function addEntries(
+  db: Db,
+  items: readonly BatchEntry[],
+  localDate: string,
+  mealType: MealType,
+): Promise<number> {
+  let n = 0;
+  await withTransaction(db, async () => {
+    for (const item of items) {
+      await addEntry(db, {
+        food: item.food,
+        grams: item.grams,
+        localDate,
+        mealType,
+        id: `basket:${item.key}`,
+      });
+      n += 1;
+    }
+  });
+  return n;
+}
+
 export async function entriesOfDate(db: Db, localDate: string): Promise<EntryRow[]> {
   return db.all<EntryRow>(
     'SELECT * FROM meal_entries WHERE local_date = ? AND deleted_at IS NULL ORDER BY eaten_at, created_at',
@@ -247,40 +278,42 @@ export async function restoreEntry(db: Db, id: string): Promise<void> {
 export async function copyDay(db: Db, fromDate: string, toDate: string): Promise<number> {
   const list = await entriesOfDate(db, fromDate);
   const ts = now();
-  for (const e of list) {
-    await db.run(
-      `INSERT INTO meal_entries
-         (id, local_date, meal_type, eaten_at, food_id, food_name_snapshot, category_snapshot, source_snapshot,
-          grams, snap_kcal_100, snap_protein_100, snap_fat_100, snap_carb_100, snap_fiber_100,
-          snap_sodium_100, snap_calcium_100, snap_iron_100, snap_added_sugar_100,
-          origin, confidence, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        crypto.randomUUID(),
-        toDate,
-        e.meal_type,
-        `${toDate}T${(e.eaten_at.split('T')[1] ?? '12:00:00')}`,
-        e.food_id,
-        e.food_name_snapshot,
-        e.category_snapshot,
-        e.source_snapshot,
-        e.grams,
-        e.snap_kcal_100,
-        e.snap_protein_100,
-        e.snap_fat_100,
-        e.snap_carb_100,
-        e.snap_fiber_100,
-        e.snap_sodium_100,
-        e.snap_calcium_100,
-        e.snap_iron_100,
-        e.snap_added_sugar_100,
-        'estimated',
-        'high',
-        ts,
-        ts,
-      ],
-    );
-  }
+  await withTransaction(db, async () => {
+    for (const e of list) {
+      await db.run(
+        `INSERT OR IGNORE INTO meal_entries
+           (id, local_date, meal_type, eaten_at, food_id, food_name_snapshot, category_snapshot, source_snapshot,
+            grams, snap_kcal_100, snap_protein_100, snap_fat_100, snap_carb_100, snap_fiber_100,
+            snap_sodium_100, snap_calcium_100, snap_iron_100, snap_added_sugar_100,
+            origin, confidence, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          `copy:${toDate}:${e.id}`,
+          toDate,
+          e.meal_type,
+          `${toDate}T${(e.eaten_at.split('T')[1] ?? '12:00:00')}`,
+          e.food_id,
+          e.food_name_snapshot,
+          e.category_snapshot,
+          e.source_snapshot,
+          e.grams,
+          e.snap_kcal_100,
+          e.snap_protein_100,
+          e.snap_fat_100,
+          e.snap_carb_100,
+          e.snap_fiber_100,
+          e.snap_sodium_100,
+          e.snap_calcium_100,
+          e.snap_iron_100,
+          e.snap_added_sugar_100,
+          'estimated',
+          'high',
+          ts,
+          ts,
+        ],
+      );
+    }
+  });
   return list.length;
 }
 
@@ -303,6 +336,7 @@ export async function sinkTemplates(db: Db, today: string): Promise<void> {
       GROUP BY food_id, food_name_snapshot, meal_type HAVING n >= 2`,
     [since, today],
   );
+  await withTransaction(db, async () => {
   for (const row of rows) {
     const existing = await db.all<{ id: string }>('SELECT id FROM meal_templates WHERE name = ? AND kind = ?', [
       row.name,
@@ -322,6 +356,7 @@ export async function sinkTemplates(db: Db, today: string): Promise<void> {
       [crypto.randomUUID(), id, row.food_id, row.name, await medianGrams(db, row.food_id, row.name, row.meal_type)],
     );
   }
+  });
 }
 
 async function medianGrams(db: Db, foodId: string | null, name: string, mealType: MealType): Promise<number> {
@@ -364,13 +399,24 @@ export async function addTemplateEntries(db: Db, templateId: string, localDate: 
   );
   const mealType = tpl[0]?.default_meal ?? 'lunch';
   let n = 0;
-  for (const item of items) {
-    const food = item.food_id ? await getFood(db, item.food_id) : null;
-    if (!food) continue;
-    await addEntry(db, { food, grams: item.grams, localDate, mealType, origin: 'estimated' });
-    n += 1;
-  }
-  await db.run('UPDATE meal_templates SET use_count = use_count + 1, last_used_at = ? WHERE id = ?', [now(), templateId]);
+  await withTransaction(db, async () => {
+    let index = 0;
+    for (const item of items) {
+      const food = item.food_id ? await getFood(db, item.food_id) : null;
+      index += 1;
+      if (!food) continue;
+      await addEntry(db, {
+        food,
+        grams: item.grams,
+        localDate,
+        mealType,
+        origin: 'estimated',
+        id: `tpl:${localDate}:${templateId}:${index}`,
+      });
+      n += 1;
+    }
+    await db.run('UPDATE meal_templates SET use_count = use_count + 1, last_used_at = ? WHERE id = ?', [now(), templateId]);
+  });
   return n;
 }
 

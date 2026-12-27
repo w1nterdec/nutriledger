@@ -71,7 +71,13 @@ export function Dock({ active }: Props) {
 
   return (
     <>
-      <div class={`plusmenu${menuOpen ? ' is-open' : ''}`} role="menu" aria-label="记一餐入口">
+      <div
+        class={`plusmenu${menuOpen ? ' is-open' : ''}`}
+        role="menu"
+        aria-label="记一餐入口"
+        // 关闭时既不响应点击也不进 Tab 顺序
+        {...(menuOpen ? {} : { inert: true })}
+      >
         <button class="main" type="button" role="menuitem" onClick={() => openMenu('log')}>
           常吃
         </button>

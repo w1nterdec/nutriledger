@@ -1,9 +1,10 @@
 /**
- * 备份：只做「加密导出 + 整库替换恢复」（v1 口径）。
+ * 备份：加密导出 + 整库替换恢复（v1 口径）。
  * 格式：{ v, kdf:{name,iterations,salt}, iv, ciphertext } —— 头部字段进 AAD，防篡改。
- * 口令不落盘、不进备份；导出不含 API Key（Key 不在库里）。
+ * 安全约束（P0）：列名白名单、KDF 迭代上下限、文件大小上限、导入前自动备份。
  */
 import type { Db } from '../db/port';
+import { withTransaction } from '../db/port';
 
 export interface BackupHeader {
   v: 1;
@@ -16,6 +17,10 @@ export interface BackupEnvelope extends BackupHeader {
 }
 
 export const KDF_MIN_ITERATIONS = 210_000;
+/** 上限：防止有人用极高迭代把导入拖死 */
+export const KDF_MAX_ITERATIONS = 2_000_000;
+/** 备份文件大小上限（字节） */
+export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 
 const TABLES = [
   'foods',
@@ -29,6 +34,89 @@ const TABLES = [
   'rule_events',
   'settings',
 ] as const;
+
+/** 每张表允许导入的列：白名单，防止备份文件塞进未知列或表达式 */
+export const ALLOWED_COLUMNS: Record<string, readonly string[]> = {
+  foods: [
+    'id',
+    'name',
+    'name_norm',
+    'category',
+    'source',
+    'source_ref',
+    'state',
+    'basis',
+    'edible_pct',
+    'kcal_100',
+    'protein_100',
+    'fat_100',
+    'carb_100',
+    'fiber_100',
+    'sodium_100',
+    'calcium_100',
+    'iron_100',
+    'added_sugar_100',
+    'quality_flags',
+    'license_note',
+    'fetched_at',
+    'user_modified',
+    'archived',
+    'pinned',
+    'created_at',
+    'updated_at',
+  ],
+  food_portions: ['id', 'food_id', 'label', 'grams', 'is_default', 'source', 'created_at'],
+  food_aliases: ['id', 'food_id', 'alias', 'alias_norm', 'kind', 'created_at'],
+  meal_entries: [
+    'id',
+    'local_date',
+    'meal_type',
+    'eaten_at',
+    'food_id',
+    'food_name_snapshot',
+    'category_snapshot',
+    'source_snapshot',
+    'grams',
+    'snap_kcal_100',
+    'snap_protein_100',
+    'snap_fat_100',
+    'snap_carb_100',
+    'snap_fiber_100',
+    'snap_sodium_100',
+    'snap_calcium_100',
+    'snap_iron_100',
+    'snap_added_sugar_100',
+    'origin',
+    'confidence',
+    'source_ref',
+    'assumption_json',
+    'note',
+    'deleted_at',
+    'created_at',
+    'updated_at',
+  ],
+  meal_templates: ['id', 'name', 'kind', 'default_meal', 'pinned', 'use_count', 'last_used_at', 'created_at', 'updated_at'],
+  template_items: ['id', 'template_id', 'food_id', 'name', 'grams', 'position'],
+  recipe_ingredients: ['id', 'food_id', 'ingredient_id', 'name', 'grams', 'oil_level', 'position'],
+  goals: [
+    'id',
+    'effective_from',
+    'kcal',
+    'kcal_low',
+    'kcal_high',
+    'protein_g',
+    'fat_g',
+    'carb_g',
+    'fiber_g',
+    'sodium_mg',
+    'calcium_mg',
+    'iron_mg',
+    'basis_json',
+    'created_at',
+  ],
+  rule_events: ['id', 'local_date', 'rule_code', 'severity', 'payload_json', 'dismissed_at', 'created_at'],
+  settings: ['key', 'value', 'updated_at'],
+};
 
 export async function dumpTables(db: Db): Promise<Record<string, Record<string, unknown>[]>> {
   const out: Record<string, Record<string, unknown>[]> = {};
@@ -74,6 +162,9 @@ export async function encryptBackup(
   iterations = KDF_MIN_ITERATIONS,
 ): Promise<BackupEnvelope> {
   if (passphrase.length < 8) throw new Error('备份口令至少 8 位');
+  if (iterations < KDF_MIN_ITERATIONS || iterations > KDF_MAX_ITERATIONS) {
+    throw new Error('KDF 迭代次数超出允许范围');
+  }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(passphrase, salt, iterations);
@@ -92,26 +183,23 @@ export async function encryptBackup(
 
 export async function decryptBackup(envelope: BackupEnvelope, passphrase: string): Promise<unknown> {
   if (envelope.v !== 1) throw new Error('备份版本不支持');
-  if (envelope.kdf.iterations < KDF_MIN_ITERATIONS) {
+  if (envelope.kdf?.name !== 'PBKDF2-SHA256') throw new Error('不支持的 KDF');
+  const iterations = envelope.kdf.iterations;
+  if (!Number.isInteger(iterations) || iterations < KDF_MIN_ITERATIONS) {
     // 拒绝降级：迭代次数被调低的一律当不可信
-    throw new Error(`KDF 迭代次数低于下限（${envelope.kdf.iterations}）`);
+    throw new Error(`KDF 迭代次数低于下限（${iterations}）`);
   }
+  if (iterations > KDF_MAX_ITERATIONS) throw new Error('KDF 迭代次数超出上限');
+  if (envelope.ciphertext.length > MAX_BACKUP_BYTES) throw new Error('备份文件过大');
+
   const salt = fromB64(envelope.kdf.salt);
   const iv = fromB64(envelope.iv);
-  const key = await deriveKey(passphrase, salt, envelope.kdf.iterations);
-  const header: BackupHeader = {
-    v: envelope.v,
-    kdf: envelope.kdf,
-    iv: envelope.iv,
-  };
+  const key = await deriveKey(passphrase, salt, iterations);
+  const header: BackupHeader = { v: envelope.v, kdf: envelope.kdf, iv: envelope.iv };
   let plain: ArrayBuffer;
   try {
     plain = await crypto.subtle.decrypt(
-      {
-        name: 'AES-GCM',
-        iv: iv as unknown as BufferSource,
-        additionalData: headerBytes(header) as unknown as BufferSource,
-      },
+      { name: 'AES-GCM', iv: iv as unknown as BufferSource, additionalData: headerBytes(header) as unknown as BufferSource },
       key,
       fromB64(envelope.ciphertext) as unknown as BufferSource,
     );
@@ -121,14 +209,37 @@ export async function decryptBackup(envelope: BackupEnvelope, passphrase: string
   return JSON.parse(dec.decode(plain));
 }
 
+export interface PreviewRow {
+  table: string;
+  rows: number;
+}
+
+/** 导入前预览：只统计与校验，不写库 */
+export function previewTables(data: Record<string, Record<string, unknown>[]>): PreviewRow[] {
+  const preview: PreviewRow[] = [];
+  for (const table of TABLES) {
+    const rows = data[table];
+    if (!rows) continue;
+    if (!Array.isArray(rows)) throw new Error(`备份里 ${table} 不是数组`);
+    for (const row of rows) {
+      const cols = Object.keys(row);
+      const allowed = ALLOWED_COLUMNS[table] ?? [];
+      const bad = cols.filter((c) => !allowed.includes(c));
+      if (bad.length > 0) throw new Error(`备份里 ${table} 含未知字段：${bad.join(', ')}`);
+    }
+    preview.push({ table, rows: rows.length });
+  }
+  return preview;
+}
+
 /** 整库替换：先删后插，整个过程在一个事务里，失败则回滚不留半截数据 */
 export async function restoreTables(
   db: Db,
   data: Record<string, Record<string, unknown>[]>,
 ): Promise<number> {
+  previewTables(data);
   let count = 0;
-  await db.exec('BEGIN');
-  try {
+  await withTransaction(db, async () => {
     for (const table of [...TABLES].reverse()) {
       await db.run(`DELETE FROM ${table}`);
     }
@@ -136,6 +247,7 @@ export async function restoreTables(
       const rows = data[table] ?? [];
       for (const row of rows) {
         const cols = Object.keys(row);
+        if (cols.length === 0) continue;
         const placeholders = cols.map(() => '?').join(', ');
         await db.run(
           `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${placeholders})`,
@@ -144,10 +256,18 @@ export async function restoreTables(
         count += 1;
       }
     }
-    await db.exec('COMMIT');
-  } catch (error) {
-    await db.exec('ROLLBACK');
-    throw error;
-  }
+  });
   return count;
+}
+
+/** 导入前的自动备份：返回可撤销用的快照（同一进程内有效） */
+export async function snapshotForUndo(db: Db): Promise<Record<string, Record<string, unknown>[]>> {
+  return dumpTables(db);
+}
+
+export async function undoRestore(
+  db: Db,
+  snapshot: Record<string, Record<string, unknown>[]>,
+): Promise<number> {
+  return restoreTables(db, snapshot);
 }
