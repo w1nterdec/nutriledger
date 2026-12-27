@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAiResult, pickGrams } from './contract';
+import { parseAiResult, pickGrams, stripNutritionFromName } from './contract';
 import { checkEndpoint, identifyMeal, type FetchLike } from './openaiCompat';
 
 describe('AI 契约', () => {
@@ -35,12 +35,40 @@ describe('AI 契约', () => {
     expect(parsed.items.map((i) => i.confidence)).toEqual(['high', 'low', 'medium']);
   });
 
-  it('缺名或克数的条目被跳过并记录，不编造', () => {
+  it('缺名或克数的条目被跳过并只回原因码，不编造', () => {
     const parsed = parseAiResult({
       items: [{ grams_low: 10, grams_high: 20 }, { name: '米饭', grams_low: 100, grams_high: 180 }],
     });
     expect(parsed.items).toHaveLength(1);
-    expect(parsed.skipped.length).toBe(1);
+    expect(parsed.skipped).toEqual(['missing_name']);
+  });
+
+  it('未知单位不当克：整条跳过并回原因码', () => {
+    const parsed = parseAiResult({
+      items: [
+        { name: '米饭', grams_low: 100, grams_high: 150, unit: '碗' },
+        { name: '牛奶', grams_low: 200, grams_high: 250, unit: 'ml' },
+      ],
+    });
+    expect(parsed.skipped).toEqual(['unit_unknown']);
+    expect(parsed.items[0]?.name).toBe('牛奶');
+  });
+
+  it('克数区间异常（倒挂/超上限）拒绝', () => {
+    const parsed = parseAiResult({
+      items: [
+        { name: 'A', grams_range: [300, 100] },
+        { name: 'B', grams_range: [100, 5000] },
+        { name: 'C', grams_range: [50, 80] },
+      ],
+    });
+    expect(parsed.items.map((i) => i.name)).toEqual(['C']);
+    expect(parsed.skipped).toEqual(['bad_range', 'range_out_of_bounds']);
+  });
+
+  it('菜名夹带营养被剥离，不影响匹配', () => {
+    expect(stripNutritionFromName('番茄炒蛋（320 kcal 蛋白质 12g）')).toBe('番茄炒蛋');
+    expect(stripNutritionFromName('米饭 200kcal')).toBe('米饭');
   });
 
   it('默认克数取区间中位偏上', () => {

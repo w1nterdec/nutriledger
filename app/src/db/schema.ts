@@ -3,7 +3,7 @@
  * 技术方案 §4.2 已废止，不再引用；本文件与复核 P0-2 的裁决一致。
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** 固定 12 类目（方案-v2 §三 / 功能优化清单-v3 类目 chips），一处定义 */
 export const CATEGORIES = [
@@ -243,6 +243,84 @@ CREATE TABLE IF NOT EXISTS settings (
 );
 `;
 
+
+/** v2：三层校验触发器 + 入账幂等键 batch_id + 每日目标快照 */
+export const SCHEMA_V2_SQL = `
+ALTER TABLE meal_entries ADD COLUMN batch_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_entries_batch ON meal_entries (batch_id);
+
+-- 批次表：一次「确认入账」= 一个 batch_id，重试不重复（唯一约束在这里）
+CREATE TABLE IF NOT EXISTS batches (
+  batch_id   TEXT PRIMARY KEY,
+  item_count INTEGER NOT NULL CHECK (item_count >= 0),
+  created_at TEXT NOT NULL
+);
+
+-- 每日目标快照：改目标不影响历史日（公式版本与输入一并留痕）
+CREATE TABLE IF NOT EXISTS daily_goal (
+  local_date   TEXT PRIMARY KEY,
+  goal_id      TEXT,
+  kcal         INTEGER NOT NULL CHECK (kcal > 0),
+  kcal_low     INTEGER NOT NULL CHECK (kcal_low > 0),
+  kcal_high    INTEGER NOT NULL CHECK (kcal_high > 0),
+  protein_g    INTEGER NOT NULL,
+  fat_g        INTEGER NOT NULL,
+  carb_g       INTEGER NOT NULL,
+  fiber_g      INTEGER,
+  sodium_mg    INTEGER,
+  calcium_mg   INTEGER,
+  iron_mg      INTEGER,
+  formula_ver  TEXT NOT NULL,
+  basis_json   TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  CHECK (kcal_low <= kcal AND kcal <= kcal_high)
+);
+
+-- 三层校验：仓储层之外，DB 自己也拒绝越界值
+CREATE TRIGGER IF NOT EXISTS trg_foods_check_ins
+BEFORE INSERT ON foods
+WHEN (NEW.kcal_100 IS NOT NULL AND (NEW.kcal_100 < 0 OR NEW.kcal_100 > 900))
+  OR (NEW.protein_100 IS NOT NULL AND (NEW.protein_100 < 0 OR NEW.protein_100 > 100))
+  OR (NEW.fat_100 IS NOT NULL AND (NEW.fat_100 < 0 OR NEW.fat_100 > 100))
+  OR (NEW.carb_100 IS NOT NULL AND (NEW.carb_100 < 0 OR NEW.carb_100 > 100))
+  OR (NEW.sodium_100 IS NOT NULL AND (NEW.sodium_100 < 0 OR NEW.sodium_100 > 40000))
+BEGIN
+  SELECT RAISE(ABORT, 'food per100 数值越界');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_foods_check_upd
+BEFORE UPDATE ON foods
+WHEN (NEW.kcal_100 IS NOT NULL AND (NEW.kcal_100 < 0 OR NEW.kcal_100 > 900))
+  OR (NEW.protein_100 IS NOT NULL AND (NEW.protein_100 < 0 OR NEW.protein_100 > 100))
+  OR (NEW.fat_100 IS NOT NULL AND (NEW.fat_100 < 0 OR NEW.fat_100 > 100))
+  OR (NEW.carb_100 IS NOT NULL AND (NEW.carb_100 < 0 OR NEW.carb_100 > 100))
+  OR (NEW.sodium_100 IS NOT NULL AND (NEW.sodium_100 < 0 OR NEW.sodium_100 > 40000))
+BEGIN
+  SELECT RAISE(ABORT, 'food per100 数值越界');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_entries_check_ins
+BEFORE INSERT ON meal_entries
+WHEN NEW.grams <= 0 OR NEW.grams > 5000
+  OR (NEW.snap_kcal_100 IS NOT NULL AND (NEW.snap_kcal_100 < 0 OR NEW.snap_kcal_100 > 900))
+  OR (NEW.snap_protein_100 IS NOT NULL AND (NEW.snap_protein_100 < 0 OR NEW.snap_protein_100 > 100))
+  OR (NEW.snap_fat_100 IS NOT NULL AND (NEW.snap_fat_100 < 0 OR NEW.snap_fat_100 > 100))
+  OR (NEW.snap_carb_100 IS NOT NULL AND (NEW.snap_carb_100 < 0 OR NEW.snap_carb_100 > 100))
+  OR (NEW.snap_sodium_100 IS NOT NULL AND (NEW.snap_sodium_100 < 0 OR NEW.snap_sodium_100 > 40000))
+BEGIN
+  SELECT RAISE(ABORT, '条目数值越界');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_entries_check_upd
+BEFORE UPDATE ON meal_entries
+WHEN NEW.grams <= 0 OR NEW.grams > 5000
+  OR (NEW.snap_kcal_100 IS NOT NULL AND (NEW.snap_kcal_100 < 0 OR NEW.snap_kcal_100 > 900))
+  OR (NEW.snap_sodium_100 IS NOT NULL AND (NEW.snap_sodium_100 < 0 OR NEW.snap_sodium_100 > 40000))
+BEGIN
+  SELECT RAISE(ABORT, '条目数值越界');
+END;
+`;
+
 /** 所有表的建表语句数量，供测试核对 schema 完整性 */
 export const EXPECTED_TABLES = [
   'foods',
@@ -255,4 +333,6 @@ export const EXPECTED_TABLES = [
   'goals',
   'rule_events',
   'settings',
+  'daily_goal',
+  'batches',
 ] as const;

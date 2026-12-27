@@ -7,7 +7,7 @@
 - Capacitor 8.7.2 + Android，minSdk 26 / compileSdk 36
 - TypeScript strict + Vite 8 + Preact 11，手写 CSS 令牌，无 UI 组件库
 - 数据层目标：`@capacitor-community/sqlite`（SQLCipher），M0 T0.2 spike 后落地
-- 包名 `com.local.nutrition`（占位，Release 前一次定死）
+- 包名 `com.w1nterdec.nutriledger`（已定死；本轮 debug 签名 Pre-release，正式签名另议）
 
 ## 命令
 
@@ -16,7 +16,7 @@ pnpm install
 pnpm dev            # 浏览器预览（sql.js，可真的记一餐；不承诺持久）
 pnpm typecheck      # tsc --noEmit
 pnpm test           # vitest run（领域、仓储闭环、分析、备份、AI 契约）
-pnpm verify         # typecheck + test + build —— 提交前跑这个
+pnpm verify         # typecheck + test + build + 生产包断言（无调试句柄/种子/key）
 pnpm build          # typecheck + vite build → dist/
 pnpm cap:sync       # build 后同步到 android/
 ```

@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { getDb, refresh, state } from '../state/app';
+import { deleteAllData, getDb, refresh, state } from '../state/app';
 import { navigate } from '../router';
 import { decryptBackup, dumpTables, encryptBackup, restoreTables, type BackupEnvelope } from '../backup/backup';
 import { useObservable } from '../state/observable';
@@ -14,6 +14,14 @@ const ITEMS = [
 export function Mine() {
   const s = useObservable(state);
   const [passphrase, setPassphrase] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(0);
+  const [aiHidden, setAiHidden] = useState(() => {
+    try {
+      return localStorage.getItem('nutriledger:ai-hidden') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [status, setStatus] = useState<string | null>(null);
 
   const exportBackup = async (): Promise<void> => {
@@ -66,8 +74,56 @@ export function Mine() {
           </div>
         ))}
         <button class="entry" type="button" onClick={() => navigate('selfcheck')}>
-          <span class="list">数据自检（真机验收）</span>
+          <span class="list">数据自检</span>
           <span class="cap">打开 →</span>
+        </button>
+        <button class="entry" type="button" onClick={() => navigate('privacy')}>
+          <span class="list">数据去向</span>
+          <span class="cap">逐项写清 →</span>
+        </button>
+        <div class="entry">
+          <span class="list">隐藏 AI 识别入口</span>
+          <label class="cap" style="display:flex;align-items:center;gap:var(--sp-2)">
+            <input
+              type="checkbox"
+              checked={aiHidden}
+              onChange={(e) => {
+                const next = (e.currentTarget as HTMLInputElement).checked;
+                setAiHidden(next);
+                try {
+                  localStorage.setItem('nutriledger:ai-hidden', next ? '1' : '0');
+                } catch {
+                  // 存不了不影响当前会话
+                }
+              }}
+            />
+            {aiHidden ? '已隐藏' : '显示中'}
+          </label>
+        </div>
+        <button
+          class="entry"
+          type="button"
+          style="color:var(--clay)"
+          onClick={async () => {
+            if (confirmDelete === 0) {
+              setConfirmDelete(Date.now());
+              setStatus('再点一次确认删除全部数据（不可撤销）');
+              return;
+            }
+            if (Date.now() - confirmDelete > 8000) {
+              setConfirmDelete(0);
+              setStatus('确认超时，已取消');
+              return;
+            }
+            setConfirmDelete(0);
+            await deleteAllData();
+            setStatus('全部数据已删除');
+          }}
+        >
+          <span class="list" style="color:var(--clay)">
+            删除全部数据
+          </span>
+          <span class="cap">{confirmDelete ? '再点一次确认' : '双确认'}</span>
         </button>
       </div>
 

@@ -110,7 +110,7 @@ export function SelfCheck() {
 
       <p class="note">
         加密项的真机确认（库文件用普通 sqlite3 打不开）要在电脑侧做：
-        <code>adb shell run-as com.local.nutrition ls databases/</code> 取库文件后用 sqlite3 打开，应报 not a database。
+        <code>adb shell run-as com.w1nterdec.nutriledger ls databases/</code> 取库文件后用 sqlite3 打开，应报 not a database。
       </p>
     </div>
   );

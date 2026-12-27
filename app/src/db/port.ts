@@ -23,19 +23,31 @@ export interface DbOpenOptions {
   passphrase?: string;
 }
 
-/** 事务包装：多步写库要么全成要么全回滚，不留半入账 */
+/** 事务深度：嵌套时用 SAVEPOINT，避免内层 COMMIT 提前结束外层事务 */
+const depth = new WeakMap<Db, number>();
+
+/** 事务包装：多步写库要么全成要么全回滚；支持嵌套（SAVEPOINT） */
 export async function withTransaction(db: Db, fn: () => Promise<void>): Promise<void> {
-  await db.exec('BEGIN');
+  const level = depth.get(db) ?? 0;
+  const savepoint = `sp_${level}`;
+  try {
+    await db.exec(level === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${savepoint}`);
+  } catch (error) {
+    throw error;
+  }
+  depth.set(db, level + 1);
   try {
     await fn();
-    await db.exec('COMMIT');
+    await db.exec(level === 0 ? 'COMMIT' : `RELEASE ${savepoint}`);
   } catch (error) {
     try {
-      await db.exec('ROLLBACK');
+      await db.exec(level === 0 ? 'ROLLBACK' : `ROLLBACK TO ${savepoint}`);
     } catch {
       // 回滚失败时保留原始错误
     }
     throw error;
+  } finally {
+    depth.set(db, level);
   }
 }
 

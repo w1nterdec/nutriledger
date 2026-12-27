@@ -1,7 +1,7 @@
 {
   "name": "nutrition-app",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "packageManager": "pnpm@12.15.0",
   "engines": {
@@ -11,17 +11,19 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "verify": "tsc --noEmit && vitest run && vite build",
+    "verify": "tsc --noEmit && vitest run && vite build && node scripts/assert-prod.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173",
     "cap:sync": "tsc --noEmit && vite build && cap sync android",
     "seed": "tsx tools/seed/build.ts",
-    "predev": "node scripts/copy-wasm.mjs"
+    "predev": "node scripts/copy-wasm.mjs",
+    "assert:prod": "node scripts/assert-prod.mjs"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "8.1.1",
     "@capacitor/android": "8.7.2",
     "@capacitor/core": "8.7.2",
+    "pinyin-pro": "3.29.5",
     "preact": "11.3.0",
     "sql.js": "1.17.0"
   },

@@ -64,9 +64,11 @@ export function Analysis() {
           <h1 class="title">分析</h1>
         </div>
         <div class="title-note">
-          {result ? `${result.days} 天` : '7 天'}
+          {result ? `有效 ${result.validDays} 天` : '有效天数'}
           <br />
-          只看趋势
+          {result ? `覆盖 ${result.coveragePct}%` : '覆盖率'}
+          <br />
+          {result && result.estimatedShare !== null ? `估算 ${result.estimatedShare}%` : '估算占比'}
         </div>
       </div>
       <div class="rule" />

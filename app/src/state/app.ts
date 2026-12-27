@@ -5,6 +5,8 @@ import {
   addEntries,
   addTemplateEntries,
   copyDay,
+  copySameMeal,
+  mealTypeForHour,
   createCustomFood as createFood,
   entriesOfDate,
   goalsForDate,
@@ -246,6 +248,44 @@ export function removeFromBasket(key: string): void {
 export function clearBasket(): void {
   saveBasket([]);
   state.set({ ...state.get(), basket: [] });
+}
+
+/** 复制「同餐次」：昨天同餐次优先，没有就降级最近一餐并注明 */
+export async function copySameMealAction(mealType?: MealType): Promise<string> {
+  const current = state.get();
+  if (!db) return '数据库未就绪';
+  const meal = mealType ?? mealTypeForHour(new Date().getHours());
+  const result = await copySameMeal(db, current.today, meal);
+  await refresh();
+  if (result.count === 0) return '往前没有可复制的记录';
+  const label = result.fallback ? `${result.fromDate} 的最近一餐` : `${result.fromDate} 的同一餐次`;
+  return `已从${label}复制 ${result.count} 项（标估算）`;
+}
+
+/** 删除全部数据（双确认由界面负责）：清库后重建 schema */
+export async function deleteAllData(): Promise<void> {
+  if (!db) return;
+  const { withTransaction } = await import('../db/port');
+  const tables = [
+    'meal_entries',
+    'template_items',
+    'meal_templates',
+    'food_aliases',
+    'food_portions',
+    'recipe_ingredients',
+    'rule_events',
+    'daily_goal',
+    'batches',
+    'goals',
+    'settings',
+    'foods',
+  ];
+  await withTransaction(db, async () => {
+    for (const table of tables) await db!.run(`DELETE FROM ${table}`);
+  });
+  clearBasket();
+  await refresh();
+  state.set({ ...state.get(), message: '已删除全部数据' });
 }
 
 /** 确认入账：单事务批写；id 幂等，重试不重复 */

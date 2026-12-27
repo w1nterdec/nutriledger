@@ -4,7 +4,7 @@ import {
   removeEntry,
   undoDelete,
   recordTemplate,
-  copyFromYesterday,
+  copySameMealAction,
   changeGrams,
 } from '../state/app';
 import { Ring } from '../ui/Ring';
@@ -16,6 +16,14 @@ import type { MealType } from '../db/schema';
 import { roundKcal } from '../domain/round';
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
+const MEAL_LABEL: Record<string, string> = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐' };
+function mealLabelNow(): string {
+  const hour = new Date().getHours();
+  if (hour >= 4 && hour < 10) return MEAL_LABEL.breakfast ?? '早餐';
+  if (hour >= 10 && hour < 15) return MEAL_LABEL.lunch ?? '午餐';
+  if (hour >= 15 && hour < 21) return MEAL_LABEL.dinner ?? '晚餐';
+  return MEAL_LABEL.snack ?? '加餐';
+}
 const MEALS: { key: MealType; label: string }[] = [
   { key: 'breakfast', label: '早餐' },
   { key: 'lunch', label: '午餐' },
@@ -221,8 +229,16 @@ export function Today() {
         </div>
       )}
       <div style="margin-top:var(--sp-3)">
-        <button class="add-meal" type="button" onClick={() => void copyFromYesterday()}>
-          复制昨天
+        <button
+          class="add-meal"
+          type="button"
+          onClick={() =>
+            void copySameMealAction().then((text) => {
+              import('../state/app').then((m) => m.state.update((cur) => ({ ...cur, message: text })));
+            })
+          }
+        >
+          复制同餐（{mealLabelNow()}）
         </button>
       </div>
 

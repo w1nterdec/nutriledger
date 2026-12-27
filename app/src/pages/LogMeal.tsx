@@ -12,6 +12,7 @@ import {
   search,
 } from '../state/app';
 import { CATEGORIES, type Category, type MealType } from '../db/schema';
+import { mealTypeForHour } from '../db/repo';
 
 const CATEGORY_LABEL: Record<Category, string> = {
   grain_potato: '谷薯',
@@ -143,7 +144,7 @@ function CustomFoodForm() {
 
 export function LogMeal() {
   const s = useObservable(state);
-  const [mealType, setMealType] = useState<MealType>('lunch');
+  const [mealType, setMealType] = useState<MealType>(() => mealTypeForHour(new Date().getHours()));
   const basket = basketTotals(s.basket);
 
   return (

@@ -9,10 +9,10 @@ def verCode = verMatch.matches()
     : 1
 
 android {
-    namespace = "com.local.nutrition"
+    namespace = "com.w1nterdec.nutriledger"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.local.nutrition"
+        applicationId "com.w1nterdec.nutriledger"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode verCode

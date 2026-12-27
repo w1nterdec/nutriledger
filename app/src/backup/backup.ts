@@ -33,6 +33,8 @@ const TABLES = [
   'goals',
   'rule_events',
   'settings',
+  'daily_goal',
+  'batches',
 ] as const;
 
 /** 每张表允许导入的列：白名单，防止备份文件塞进未知列或表达式 */
@@ -92,6 +94,7 @@ export const ALLOWED_COLUMNS: Record<string, readonly string[]> = {
     'assumption_json',
     'note',
     'deleted_at',
+    'batch_id',
     'created_at',
     'updated_at',
   ],
@@ -116,6 +119,24 @@ export const ALLOWED_COLUMNS: Record<string, readonly string[]> = {
   ],
   rule_events: ['id', 'local_date', 'rule_code', 'severity', 'payload_json', 'dismissed_at', 'created_at'],
   settings: ['key', 'value', 'updated_at'],
+  daily_goal: [
+    'local_date',
+    'goal_id',
+    'kcal',
+    'kcal_low',
+    'kcal_high',
+    'protein_g',
+    'fat_g',
+    'carb_g',
+    'fiber_g',
+    'sodium_mg',
+    'calcium_mg',
+    'iron_mg',
+    'formula_ver',
+    'basis_json',
+    'created_at',
+  ],
+  batches: ['batch_id', 'item_count', 'created_at'],
 };
 
 export async function dumpTables(db: Db): Promise<Record<string, Record<string, unknown>[]>> {

@@ -137,33 +137,42 @@ describe('记餐闭环（M1 仓储层）', () => {
     await db.close();
   });
 
-  it('常吃：7 天内同名同餐次 ≥2 次自动沉淀，可一键记入', async () => {
+  it('常吃：同组合（同日同餐次多个食物）7 天内出现 2 次即沉淀成组合卡', async () => {
     const db = await fresh();
-    const id = await createCustomFood(db, {
-      name: '鸡蛋',
-      category: 'egg',
-      kcal_100: 144,
-      protein_100: 13.3,
-      fat_100: 8.8,
-      carb_100: 2.8,
-      fiber_100: null,
-      sodium_100: 131,
-    });
-    const food = await getFood(db, id);
-    if (!food) throw new Error('没建出来');
-    await addEntry(db, { food, grams: 50, localDate: '2026-12-24', mealType: 'breakfast' });
-    await addEntry(db, { food, grams: 60, localDate: '2026-12-25', mealType: 'breakfast' });
+    const mk = async (name: string, kcal: number) => {
+      const id = await createCustomFood(db, {
+        name,
+        category: 'other',
+        kcal_100: kcal,
+        protein_100: null,
+        fat_100: null,
+        carb_100: null,
+        fiber_100: null,
+        sodium_100: null,
+      });
+      const row = await getFood(db, id);
+      if (!row) throw new Error('没建出来');
+      return row;
+    };
+    const egg = await mk('鸡蛋', 144);
+    const milk = await mk('牛奶', 54);
+
+    for (const date of ['2026-12-24', '2026-12-25']) {
+      await addEntry(db, { food: egg, grams: 50, localDate: date, mealType: 'breakfast' });
+      await addEntry(db, { food: milk, grams: 200, localDate: date, mealType: 'breakfast' });
+    }
 
     await sinkTemplates(db, DAY);
     const templates = await listTemplates(db);
     expect(templates).toHaveLength(1);
-    expect(templates[0]?.name).toBe('鸡蛋');
+    expect(['鸡蛋 + 牛奶', '牛奶 + 鸡蛋']).toContain(templates[0]?.name ?? '');
+    expect(templates[0]?.items).toHaveLength(2);
 
     const added = await addTemplateEntries(db, templates[0]?.id ?? '', '2026-12-27');
-    expect(added).toBe(1);
+    expect(added).toBe(2);
     const entries = await entriesOfDate(db, '2026-12-27');
-    expect(entries[0]?.meal_type).toBe('breakfast');
-    expect(entries[0]?.origin).toBe('estimated');
+    expect(entries.every((e) => e.meal_type === 'breakfast')).toBe(true);
+    expect(entries.every((e) => e.origin === 'estimated')).toBe(true);
     await db.close();
   });
 

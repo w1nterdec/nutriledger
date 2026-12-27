@@ -61,9 +61,9 @@ describe('分析规则（3 条 + 正向 + 建议）', () => {
 
   it('钠超上限 ≥3 天、蛋白不足过半、早餐缺席 ≥3 天分别出提醒', () => {
     const days = [
-      day('2026-12-24', { sodium: 2600, protein: 40 }, ['lunch'], true),
-      day('2026-12-25', { sodium: 2700, protein: 45 }, ['lunch'], true),
-      day('2026-12-26', { sodium: 2500, protein: 50 }, ['dinner'], true),
+      day('2026-12-24', { sodium: 2600, protein: 40 }, ['lunch', 'dinner'], true),
+      day('2026-12-25', { sodium: 2700, protein: 45 }, ['lunch', 'dinner'], true),
+      day('2026-12-26', { sodium: 2500, protein: 50 }, ['lunch', 'dinner'], true),
     ];
     const result = analyze(days, GOALS, 1, 9);
     expect(result.dataInsufficient).toBe(false);
@@ -71,6 +71,7 @@ describe('分析规则（3 条 + 正向 + 建议）', () => {
     expect(codes).toContain('sodium');
     expect(codes).toContain('protein');
     expect(codes).toContain('breakfast');
+    expect(result.validDays).toBe(3);
     expect(result.positive?.text).toContain('3 天');
     expect(result.estimatedShare).toBe(11);
   });

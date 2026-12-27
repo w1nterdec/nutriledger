@@ -11,6 +11,7 @@ import { LogMeal } from './pages/LogMeal';
 import { Analysis } from './pages/Analysis';
 import { Mine } from './pages/Mine';
 import { SelfCheck } from './pages/SelfCheck';
+import { Privacy } from './pages/Privacy';
 
 const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   today: Today,
@@ -19,6 +20,7 @@ const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   analysis: Analysis,
   mine: Mine,
   selfcheck: SelfCheck,
+  privacy: Privacy,
 };
 
 export function App() {

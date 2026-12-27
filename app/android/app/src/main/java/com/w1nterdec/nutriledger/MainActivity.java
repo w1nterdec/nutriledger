@@ -1,4 +1,4 @@
-package com.local.nutrition;
+package com.w1nterdec.nutriledger;
 
 import com.getcapacitor.BridgeActivity;
 

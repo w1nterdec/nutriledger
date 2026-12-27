@@ -1,4 +1,4 @@
-import { SCHEMA_SQL, SCHEMA_VERSION } from './schema';
+import { SCHEMA_SQL, SCHEMA_V2_SQL, SCHEMA_VERSION } from './schema';
 import type { Db } from './port';
 
 /**
@@ -7,6 +7,7 @@ import type { Db } from './port';
  */
 export const MIGRATIONS: readonly string[] = [
   /* v0 -> v1 */ SCHEMA_SQL,
+  /* v1 -> v2 */ SCHEMA_V2_SQL,
 ];
 
 export async function currentVersion(db: Db): Promise<number> {

@@ -71,14 +71,17 @@ describe('备份恢复加固（P0-2）', () => {
     const db = await seeded();
     const before = await snapshotForUndo(db);
 
+    // 一次合法的替换：食物改名（保持外键一致）
     const dump = await dumpTables(db);
-    await restoreTables(db, {
+    const renamed = {
       ...dump,
-      foods: [],
-      meal_entries: [],
-    });
-    expect(await db.all('SELECT * FROM foods')).toHaveLength(0);
+      foods: (dump.foods ?? []).map((row) => ({ ...row, name: '改名米饭' })),
+    };
+    await restoreTables(db, renamed);
+    const afterImport = await db.all<{ name: string }>('SELECT name FROM foods');
+    expect(afterImport.map((r) => r.name)).toContain('改名米饭');
 
+    // 导入前快照可回滚
     await undoRestore(db, before);
     const restored = await db.all<{ name: string }>('SELECT name FROM foods');
     expect(restored.map((r) => r.name)).toContain('米饭');
