@@ -246,7 +246,6 @@ CREATE TABLE IF NOT EXISTS settings (
 
 /** v2：三层校验触发器 + 入账幂等键 batch_id + 每日目标快照 */
 export const SCHEMA_V2_SQL = `
-ALTER TABLE meal_entries ADD COLUMN batch_id TEXT;
 CREATE INDEX IF NOT EXISTS idx_entries_batch ON meal_entries (batch_id);
 
 -- 批次表：一次「确认入账」= 一个 batch_id，重试不重复（唯一约束在这里）
@@ -284,6 +283,10 @@ WHEN (NEW.kcal_100 IS NOT NULL AND (NEW.kcal_100 < 0 OR NEW.kcal_100 > 900))
   OR (NEW.fat_100 IS NOT NULL AND (NEW.fat_100 < 0 OR NEW.fat_100 > 100))
   OR (NEW.carb_100 IS NOT NULL AND (NEW.carb_100 < 0 OR NEW.carb_100 > 100))
   OR (NEW.sodium_100 IS NOT NULL AND (NEW.sodium_100 < 0 OR NEW.sodium_100 > 40000))
+  OR (NEW.fiber_100 IS NOT NULL AND (NEW.fiber_100 < 0 OR NEW.fiber_100 > 100))
+  OR (NEW.calcium_100 IS NOT NULL AND (NEW.calcium_100 < 0 OR NEW.calcium_100 > 40000))
+  OR (NEW.iron_100 IS NOT NULL AND (NEW.iron_100 < 0 OR NEW.iron_100 > 1000))
+  OR (NEW.added_sugar_100 IS NOT NULL AND (NEW.added_sugar_100 < 0 OR NEW.added_sugar_100 > 100))
 BEGIN
   SELECT RAISE(ABORT, 'food per100 数值越界');
 END;
@@ -295,6 +298,10 @@ WHEN (NEW.kcal_100 IS NOT NULL AND (NEW.kcal_100 < 0 OR NEW.kcal_100 > 900))
   OR (NEW.fat_100 IS NOT NULL AND (NEW.fat_100 < 0 OR NEW.fat_100 > 100))
   OR (NEW.carb_100 IS NOT NULL AND (NEW.carb_100 < 0 OR NEW.carb_100 > 100))
   OR (NEW.sodium_100 IS NOT NULL AND (NEW.sodium_100 < 0 OR NEW.sodium_100 > 40000))
+  OR (NEW.fiber_100 IS NOT NULL AND (NEW.fiber_100 < 0 OR NEW.fiber_100 > 100))
+  OR (NEW.calcium_100 IS NOT NULL AND (NEW.calcium_100 < 0 OR NEW.calcium_100 > 40000))
+  OR (NEW.iron_100 IS NOT NULL AND (NEW.iron_100 < 0 OR NEW.iron_100 > 1000))
+  OR (NEW.added_sugar_100 IS NOT NULL AND (NEW.added_sugar_100 < 0 OR NEW.added_sugar_100 > 100))
 BEGIN
   SELECT RAISE(ABORT, 'food per100 数值越界');
 END;
@@ -307,6 +314,10 @@ WHEN NEW.grams <= 0 OR NEW.grams > 5000
   OR (NEW.snap_fat_100 IS NOT NULL AND (NEW.snap_fat_100 < 0 OR NEW.snap_fat_100 > 100))
   OR (NEW.snap_carb_100 IS NOT NULL AND (NEW.snap_carb_100 < 0 OR NEW.snap_carb_100 > 100))
   OR (NEW.snap_sodium_100 IS NOT NULL AND (NEW.snap_sodium_100 < 0 OR NEW.snap_sodium_100 > 40000))
+  OR (NEW.snap_fiber_100 IS NOT NULL AND (NEW.snap_fiber_100 < 0 OR NEW.snap_fiber_100 > 100))
+  OR (NEW.snap_calcium_100 IS NOT NULL AND (NEW.snap_calcium_100 < 0 OR NEW.snap_calcium_100 > 40000))
+  OR (NEW.snap_iron_100 IS NOT NULL AND (NEW.snap_iron_100 < 0 OR NEW.snap_iron_100 > 1000))
+  OR (NEW.snap_added_sugar_100 IS NOT NULL AND (NEW.snap_added_sugar_100 < 0 OR NEW.snap_added_sugar_100 > 100))
 BEGIN
   SELECT RAISE(ABORT, '条目数值越界');
 END;
@@ -315,7 +326,14 @@ CREATE TRIGGER IF NOT EXISTS trg_entries_check_upd
 BEFORE UPDATE ON meal_entries
 WHEN NEW.grams <= 0 OR NEW.grams > 5000
   OR (NEW.snap_kcal_100 IS NOT NULL AND (NEW.snap_kcal_100 < 0 OR NEW.snap_kcal_100 > 900))
+  OR (NEW.snap_protein_100 IS NOT NULL AND (NEW.snap_protein_100 < 0 OR NEW.snap_protein_100 > 100))
+  OR (NEW.snap_fat_100 IS NOT NULL AND (NEW.snap_fat_100 < 0 OR NEW.snap_fat_100 > 100))
+  OR (NEW.snap_carb_100 IS NOT NULL AND (NEW.snap_carb_100 < 0 OR NEW.snap_carb_100 > 100))
   OR (NEW.snap_sodium_100 IS NOT NULL AND (NEW.snap_sodium_100 < 0 OR NEW.snap_sodium_100 > 40000))
+  OR (NEW.snap_fiber_100 IS NOT NULL AND (NEW.snap_fiber_100 < 0 OR NEW.snap_fiber_100 > 100))
+  OR (NEW.snap_calcium_100 IS NOT NULL AND (NEW.snap_calcium_100 < 0 OR NEW.snap_calcium_100 > 40000))
+  OR (NEW.snap_iron_100 IS NOT NULL AND (NEW.snap_iron_100 < 0 OR NEW.snap_iron_100 > 1000))
+  OR (NEW.snap_added_sugar_100 IS NOT NULL AND (NEW.snap_added_sugar_100 < 0 OR NEW.snap_added_sugar_100 > 100))
 BEGIN
   SELECT RAISE(ABORT, '条目数值越界');
 END;

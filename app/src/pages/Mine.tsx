@@ -166,7 +166,7 @@ export function Mine() {
           onClick={async () => {
             if (confirmDelete === 0) {
               setConfirmDelete(Date.now());
-              setStatus('再点一次确认删除全部数据（不可撤销）');
+              setStatus('再点一次确认删除全部数据与 AI Key（不可撤销）');
               return;
             }
             if (Date.now() - confirmDelete > 8000) {

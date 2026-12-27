@@ -1,0 +1,27 @@
+[
+  {
+    "id": "fixture:synthetic-1",
+    "name": "合成测试夹具",
+    "name_norm": "合成测试夹具",
+    "category": "other",
+    "source": "cfct",
+    "source_ref": "fixture:synthetic-1",
+    "state": "raw",
+    "basis": "per100g_as_sold",
+    "edible_pct": null,
+    "kcal_100": 1,
+    "protein_100": 1,
+    "fat_100": 1,
+    "carb_100": 1,
+    "fiber_100": null,
+    "sodium_100": null,
+    "calcium_100": null,
+    "iron_100": null,
+    "added_sugar_100": null,
+    "quality_flags": ["fixture"],
+    "license_note": "测试夹具，不是真实食物数据；仅用于构建链验证，不随包发布",
+    "fetched_at": "2026-12-27",
+    "aliases": [],
+    "portions": []
+  }
+]

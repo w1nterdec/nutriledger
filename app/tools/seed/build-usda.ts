@@ -1,14 +1,15 @@
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { CURATED_USDA, type CuratedUsda } from './curated/usda-foods';
 import { RECIPES } from './dishes';
 import { loadFoods, loadNutrients, toSeedFood, type FoodDescription } from './usda';
 import { normName } from './normalize';
 import type { SeedFood } from './types';
 
-const REPO_ROOT = resolve(process.cwd(), '..');
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 const US_NUTRIENT_LABELS = ['kcal_100', 'protein_100', 'fat_100', 'carb_100', 'fiber_100', 'sodium_100', 'calcium_100', 'iron_100'] as const;
 
@@ -189,7 +190,9 @@ function main(): void {
   writeFileSync(join(outDir, 'seed.json'), seedJson, 'utf8');
   const manifest = {
     schema_version: 1,
-    generated_at: new Date().toISOString(),
+    generated_at: process.env.SOURCE_DATE_EPOCH
+      ? new Date(Number(process.env.SOURCE_DATE_EPOCH) * 1000).toISOString()
+      : '1970-01-01T00:00:00.000Z',
     sources: [
       {
         id: 'usda',

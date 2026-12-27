@@ -281,7 +281,7 @@ export async function searchFoods(db: Db, query: string, limit = 20): Promise<Fo
   const like = `%${escaped}%`;
   const prefix = `${escaped}%`;
   return db.all<FoodRow>(
-    `SELECT f.*, COALESCE(u.uses, 0) AS uses
+    `SELECT f.*, MAX(COALESCE(u.uses, 0)) AS uses
        FROM foods f
        LEFT JOIN food_aliases a ON a.food_id = f.id
        LEFT JOIN (
@@ -290,9 +290,11 @@ export async function searchFoods(db: Db, query: string, limit = 20): Promise<Fo
        ) u ON u.food_id = f.id
       WHERE f.archived = 0
         AND (f.name_norm LIKE ? ESCAPE '\\' OR a.alias_norm LIKE ? ESCAPE '\\')
+      GROUP BY f.id
+      HAVING f.id IS NOT NULL
       ORDER BY f.pinned DESC,
                CASE WHEN f.name_norm LIKE ? ESCAPE '\\' THEN 0 WHEN a.alias_norm IS NOT NULL THEN 1 ELSE 2 END,
-               COALESCE(u.uses, 0) DESC,
+               MAX(COALESCE(u.uses, 0)) DESC,
                f.updated_at DESC
       LIMIT ?`,
     [like, like, prefix, limit],
@@ -324,6 +326,8 @@ export async function addEntry(
     confidence?: Confidence | null;
     /** 幂等键：重试同一批不会重复入账 */
     id?: string;
+    /** 批次键：一次「确认入账」= 一个批次，重试不重复 */
+    batchId?: string;
   },
 ): Promise<string> {
   if (!Number.isFinite(input.grams) || input.grams <= 0) throw new Error('克数必须为正');
@@ -335,8 +339,8 @@ export async function addEntry(
        (id, local_date, meal_type, eaten_at, food_id, food_name_snapshot, category_snapshot, source_snapshot,
         grams, snap_kcal_100, snap_protein_100, snap_fat_100, snap_carb_100, snap_fiber_100,
         snap_sodium_100, snap_calcium_100, snap_iron_100, snap_added_sugar_100,
-        origin, confidence, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        origin, confidence, batch_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.localDate,
@@ -358,8 +362,42 @@ export async function addEntry(
       f.added_sugar_100,
       input.origin ?? (f.source === 'custom' ? 'exact' : 'estimated'),
       input.confidence ?? null,
+      input.batchId ?? null,
       ts,
       ts,
+    ],
+  );
+  // 同 key 重试：内容与身份都以最后一次为准（不新增行）
+  await db.run(
+    `UPDATE meal_entries
+        SET local_date = ?, meal_type = ?, food_id = ?, food_name_snapshot = ?, category_snapshot = ?,
+            source_snapshot = ?, grams = ?, snap_kcal_100 = ?, snap_protein_100 = ?, snap_fat_100 = ?,
+            snap_carb_100 = ?, snap_fiber_100 = ?, snap_sodium_100 = ?, snap_calcium_100 = ?,
+            snap_iron_100 = ?, snap_added_sugar_100 = ?, origin = ?, confidence = ?, batch_id = ?,
+            updated_at = ?
+      WHERE id = ?`,
+    [
+      input.localDate,
+      input.mealType,
+      f.id,
+      f.name,
+      f.category,
+      f.source,
+      input.grams,
+      f.kcal_100,
+      f.protein_100,
+      f.fat_100,
+      f.carb_100,
+      f.fiber_100,
+      f.sodium_100,
+      f.calcium_100,
+      f.iron_100,
+      f.added_sugar_100,
+      input.origin ?? (f.source === 'custom' ? 'exact' : 'estimated'),
+      input.confidence ?? null,
+      input.batchId ?? null,
+      ts,
+      id,
     ],
   );
   return id;
@@ -381,7 +419,14 @@ export async function addEntries(
   mealType: MealType,
 ): Promise<number> {
   let n = 0;
+  // 批次键由内容决定：同一批重试还是同一个 batch_id，不会越积越多
+  const batchId = `batch:${localDate}:${mealType}:${items.map((i) => i.key).sort().join('+')}`;
   await withTransaction(db, async () => {
+    await db.run('INSERT OR IGNORE INTO batches (batch_id, item_count, created_at) VALUES (?, ?, ?)', [
+      batchId,
+      items.length,
+      now(),
+    ]);
     for (const item of items) {
       await addEntry(db, {
         food: item.food,
@@ -390,6 +435,7 @@ export async function addEntries(
         mealType,
         ...(item.origin ? { origin: item.origin } : {}),
         confidence: item.confidence ?? null,
+        batchId,
         id: `basket:${item.key}`,
       });
       n += 1;
@@ -436,8 +482,8 @@ export async function copyDay(db: Db, fromDate: string, toDate: string): Promise
            (id, local_date, meal_type, eaten_at, food_id, food_name_snapshot, category_snapshot, source_snapshot,
             grams, snap_kcal_100, snap_protein_100, snap_fat_100, snap_carb_100, snap_fiber_100,
             snap_sodium_100, snap_calcium_100, snap_iron_100, snap_added_sugar_100,
-            origin, confidence, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            origin, confidence, batch_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           `copy:${toDate}:${e.id}`,
           toDate,
@@ -458,7 +504,8 @@ export async function copyDay(db: Db, fromDate: string, toDate: string): Promise
           e.snap_iron_100,
           e.snap_added_sugar_100,
           'estimated',
-          'high',
+          e.confidence ?? 'low',
+          null,
           ts,
           ts,
         ],
@@ -480,8 +527,8 @@ export async function sinkTemplates(db: Db, today: string): Promise<void> {
   const since = new Date(new Date(`${today}T00:00:00`).getTime() - 6 * 86_400_000)
     .toISOString()
     .slice(0, 10);
-  const rows = await db.all<{ local_date: string; meal_type: MealType; food_id: string | null; name: string }>(
-    `SELECT local_date, meal_type, food_id, food_name_snapshot AS name
+  const rows = await db.all<{ local_date: string; meal_type: MealType; food_id: string | null; name: string; grams: number }>(
+    `SELECT local_date, meal_type, food_id, food_name_snapshot AS name, grams
        FROM meal_entries
       WHERE local_date BETWEEN ? AND ? AND deleted_at IS NULL
       ORDER BY local_date, meal_type, created_at`,
@@ -496,13 +543,13 @@ export async function sinkTemplates(db: Db, today: string): Promise<void> {
     const prev = group.items.get(itemKey);
     group.items.set(itemKey, {
       name: row.name,
-      grams: (prev?.grams ?? 0) + 1,
+      grams: (prev?.grams ?? 0) + row.grams,
       foodId: row.food_id,
     });
     groups.set(key, group);
   }
 
-  const combos = new Map<string, { names: string[]; meal: MealType; count: number; items: { name: string; foodId: string | null }[] }>();
+  const combos = new Map<string, { names: string[]; meal: MealType; count: number; items: { name: string; foodId: string | null; grams: number }[] }>();
   for (const group of groups.values()) {
     const names = [...group.items.values()].map((i) => i.name).sort();
     if (names.length < 2) continue;
@@ -512,14 +559,14 @@ export async function sinkTemplates(db: Db, today: string): Promise<void> {
       names,
       meal: group.meal,
       count: (prev?.count ?? 0) + 1,
-      items: [...group.items.values()].map((i) => ({ name: i.name, foodId: i.foodId })),
+      items: [...group.items.values()].map((i) => ({ name: i.name, foodId: i.foodId, grams: i.grams })),
     });
   }
 
   await withTransaction(db, async () => {
     for (const combo of combos.values()) {
       if (combo.count < 2) continue;
-      const name = combo.names.join(' + ').slice(0, 40);
+      const name = combo.names.join(' + ');
       const existing = await db.all<{ id: string }>('SELECT id FROM meal_templates WHERE name = ? AND kind = ?', [name, 'combo']);
       if (existing[0]) continue;
       const id = crypto.randomUUID();
@@ -540,7 +587,7 @@ export async function sinkTemplates(db: Db, today: string): Promise<void> {
             id,
             item.foodId,
             item.name,
-            item.foodId ? await medianGrams(db, item.foodId, item.name, combo.meal) : 100,
+            item.grams > 0 ? Math.round(item.grams) : item.foodId ? await medianGrams(db, item.foodId, item.name, combo.meal) : 100,
             position,
           ],
         );
@@ -552,13 +599,15 @@ export async function sinkTemplates(db: Db, today: string): Promise<void> {
 async function medianGrams(db: Db, foodId: string | null, name: string, mealType: MealType): Promise<number> {
   const rows = await db.all<{ g: number }>(
     `SELECT grams AS g FROM meal_entries
-      WHERE deleted_at IS NULL AND meal_type = ? AND (food_id IS ? OR food_name_snapshot = ?)
-      ORDER BY grams LIMIT 20`,
+      WHERE deleted_at IS NULL AND meal_type = ? AND (food_id IS ? OR food_name_snapshot = ?)`,
     [mealType, foodId, name],
   );
   if (rows.length === 0) return 100;
   const sorted = rows.map((r) => r.g).sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)] ?? 100;
+  const mid = Math.floor(sorted.length / 2);
+  // 偶数个取两个中位的均值，结果取整
+  const median = sorted.length % 2 === 0 ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2 : (sorted[mid] ?? 100);
+  return Math.round(median);
 }
 
 export async function listTemplates(db: Db): Promise<TemplateWithTotals[]> {
@@ -595,17 +644,21 @@ export async function addTemplateEntries(db: Db, templateId: string, localDate: 
       const food = item.food_id ? await getFood(db, item.food_id) : null;
       index += 1;
       if (!food) continue;
+      const id = `tpl:${localDate}:${templateId}:${index}`;
+      const existed = await db.all<{ id: string }>('SELECT id FROM meal_entries WHERE id = ?', [id]);
       await addEntry(db, {
         food,
         grams: item.grams,
         localDate,
         mealType,
         origin: 'estimated',
-        id: `tpl:${localDate}:${templateId}:${index}`,
+        id,
       });
-      n += 1;
+      if (existed.length === 0) n += 1;
     }
-    await db.run('UPDATE meal_templates SET use_count = use_count + 1, last_used_at = ? WHERE id = ?', [now(), templateId]);
+    if (n > 0) {
+      await db.run('UPDATE meal_templates SET use_count = use_count + 1, last_used_at = ? WHERE id = ?', [now(), templateId]);
+    }
   });
   return n;
 }
@@ -623,26 +676,33 @@ export async function markOnboarded(db: Db): Promise<void> {
   );
 }
 
+export const FORMULA_VER = 'dris2023-macros-15-25-rest';
+
 export async function snapshotDailyGoal(
   db: Db,
   localDate: string,
   goal: GoalsView,
   basisJson: string,
-  formulaVer = 'dris2023-macros-15-25-rest',
+  formulaVer: string = FORMULA_VER,
+  goalId: string = 'default',
 ): Promise<void> {
   await db.run(
     `INSERT OR REPLACE INTO daily_goal
        (local_date, goal_id, kcal, kcal_low, kcal_high, protein_g, fat_g, carb_g, fiber_g, sodium_mg, calcium_mg, iron_mg, formula_ver, basis_json, created_at)
-     VALUES (?, 'default', ?, ?, ?, ?, ?, ?, 25, ?, 800, 12, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       localDate,
+      goalId,
       goal.kcal,
       goal.kcalLow,
       goal.kcalHigh,
       goal.protein_g,
       goal.fat_g,
       goal.carb_g,
+      goal.fiber_g ?? 25,
       goal.sodium_mg,
+      goal.calcium_mg ?? 800,
+      goal.iron_mg ?? 12,
       formulaVer,
       basisJson,
       now(),
@@ -691,8 +751,11 @@ export async function saveGoalsFromProfile(
     fat_g: g.fat_g,
     carb_g: g.carb_g,
     sodium_mg: g.sodium_mg,
+    fiber_g: g.fiber_g,
+    calcium_mg: g.calcium_mg,
+    iron_mg: g.iron_mg,
   };
-  await snapshotDailyGoal(db, effectiveFrom, view, JSON.stringify({ inputs: profile }), 'dris2023-v1');
+  await snapshotDailyGoal(db, effectiveFrom, view, JSON.stringify({ inputs: profile }), FORMULA_VER, `goal:${effectiveFrom}`);
   await markOnboarded(db);
   return view;
 }
@@ -782,10 +845,14 @@ export async function goalsForDate(db: Db, localDate: string): Promise<GoalsView
     carb_g: number;
     sodium_mg: number | null;
     fiber_g: number | null;
+    calcium_mg: number | null;
+    iron_mg: number | null;
     basis_json: string | null;
+    id: string;
   }>('SELECT * FROM goals WHERE effective_from <= ? ORDER BY effective_from DESC, created_at DESC LIMIT 1', [localDate]);
   const snapshot = await db.all<{
     kcal: number; kcal_low: number; kcal_high: number; protein_g: number; fat_g: number; carb_g: number; sodium_mg: number | null;
+    fiber_g: number | null; calcium_mg: number | null; iron_mg: number | null;
   }>('SELECT * FROM daily_goal WHERE local_date = ?', [localDate]);
   if (snapshot[0]) {
     const snap = snapshot[0];
@@ -797,11 +864,14 @@ export async function goalsForDate(db: Db, localDate: string): Promise<GoalsView
       fat_g: snap.fat_g,
       carb_g: snap.carb_g,
       sodium_mg: snap.sodium_mg ?? 2000,
+      fiber_g: snap.fiber_g ?? null,
+      calcium_mg: snap.calcium_mg ?? null,
+      iron_mg: snap.iron_mg ?? null,
     };
   }
   const row = rows[0];
   if (row) {
-    await snapshotDailyGoal(db, localDate, {
+    const view: GoalsView = {
       kcal: row.kcal,
       kcalLow: row.kcal_low,
       kcalHigh: row.kcal_high,
@@ -809,16 +879,12 @@ export async function goalsForDate(db: Db, localDate: string): Promise<GoalsView
       fat_g: row.fat_g,
       carb_g: row.carb_g,
       sodium_mg: row.sodium_mg ?? 2000,
-    }, row.basis_json ?? '{}');
-    return {
-      kcal: row.kcal,
-      kcalLow: row.kcal_low,
-      kcalHigh: row.kcal_high,
-      protein_g: row.protein_g,
-      fat_g: row.fat_g,
-      carb_g: row.carb_g,
-      sodium_mg: row.sodium_mg ?? 2000,
+      fiber_g: row.fiber_g ?? null,
+      calcium_mg: row.calcium_mg ?? null,
+      iron_mg: row.iron_mg ?? null,
     };
+    await snapshotDailyGoal(db, localDate, view, row.basis_json ?? '{}', FORMULA_VER, row.id ?? 'default');
+    return view;
   }
   const ts = now();
   await db.run(
@@ -835,7 +901,8 @@ export async function goalsForDate(db: Db, localDate: string): Promise<GoalsView
       ts,
     ],
   );
-  return {
+  // 默认分支也要补当日快照，口径与「查到 goals 行」分支一致
+  const fallback: GoalsView = {
     kcal: DEFAULT_TARGETS.kcal,
     kcalLow: DEFAULT_TARGETS.kcalLow,
     kcalHigh: DEFAULT_TARGETS.kcalHigh,
@@ -843,7 +910,12 @@ export async function goalsForDate(db: Db, localDate: string): Promise<GoalsView
     fat_g: DEFAULT_TARGETS.fat_g,
     carb_g: DEFAULT_TARGETS.carb_g,
     sodium_mg: DEFAULT_TARGETS.sodium_mg,
+    fiber_g: 25,
+    calcium_mg: 800,
+    iron_mg: 12,
   };
+  await snapshotDailyGoal(db, localDate, fallback, '{"source":"default"}', FORMULA_VER, 'default');
+  return fallback;
 }
 
 export const NUTRIENT_KEYS = NUTRIENTS;

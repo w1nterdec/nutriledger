@@ -14,6 +14,14 @@ const ROWS: { title: string; body: string }[] = [
     body: '开启后只上传你选的处理后照片（已剥离 EXIF、不含定位），发往你自己填的 AI 服务端点；不上传日记、不上传食物库、不上传 Key。',
   },
   {
+    title: '系统权限',
+    body: 'INTERNET（AI 识别要联网）。安全存储插件在部分 Android 版本会带生物识别/指纹权限，仅用于 Key 的硬件级保护；不申请相机、定位、通讯录、相册全库权限。',
+  },
+  {
+    title: '删除全部数据',
+    body: '「我的」页删除全部数据会清空本地库与 AI Key（KeyStore 里的 nutriledger.ai.key），不可撤销。',
+  },
+  {
     title: '拍照与相册',
     body: '只走系统选图，不申请相机以外的权限、不读取整本相册、不请求定位。',
   },

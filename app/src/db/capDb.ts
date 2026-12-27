@@ -47,6 +47,8 @@ export async function openDeviceDb(
     false,
   );
   await conn.open();
+  // 外键保护按连接保证，不依赖建库时写过的那一次
+  await conn.execute('PRAGMA foreign_keys = ON', false);
   return { db: wrapNative(conn), encryption: canEncrypt ? 'enabled' : 'unavailable' };
 }
 
@@ -92,6 +94,26 @@ async function idbPut(key: string, value: Uint8Array): Promise<void> {
   });
 }
 
+export async function clearWebDbStorage(database: string): Promise<void> {
+  const key = `nutriledger:${database}`;
+  try {
+    const idb = await openIdb();
+    await new Promise<void>((resolve) => {
+      const tx = idb.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // 预览模式清不掉也不阻断
+  }
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // 忽略
+  }
+}
+
 export async function openWebDb(
   options: DbOpenOptions,
 ): Promise<{ db: Db; encryption: DbEncryptionState }> {
@@ -118,6 +140,7 @@ export async function openWebDb(
   }
 
   const db: SqlJsDatabase = saved ? new SQL.Database(saved) : new SQL.Database();
+  db.run('PRAGMA foreign_keys = ON');
 
   let queue: Promise<void> = Promise.resolve();
   const persist = (): void => {

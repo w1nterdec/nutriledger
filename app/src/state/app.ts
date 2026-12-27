@@ -4,7 +4,6 @@ import { migrate } from '../db/migrate';
 import {
   addEntries,
   addTemplateEntries,
-  copyDay,
   copySameMeal,
   mealTypeForHour,
   installSeed,
@@ -298,6 +297,24 @@ export async function deleteAllData(): Promise<void> {
     'settings',
     'foods',
   ];
+  // 种子版本与持久化副本一并清掉，否则删完就回不来 / 刷新会复活
+  try {
+    localStorage.removeItem('nutriledger:nutriledger');
+  } catch {
+    // 预览模式忽略
+  }
+  try {
+    const { clearWebDbStorage } = await import('../db/capDb');
+    await clearWebDbStorage('nutriledger');
+  } catch {
+    // 原生路径没有这层存储
+  }
+  try {
+    const { createKeyStore } = await import('../ai/keyStore');
+    await createKeyStore().clear();
+  } catch {
+    // KeyStore 不可用时忽略
+  }
   await withTransaction(db, async () => {
     for (const table of tables) await db!.run(`DELETE FROM ${table}`);
   });
@@ -365,17 +382,6 @@ export async function recordTemplate(templateId: string): Promise<number> {
   return n;
 }
 
-export async function copyFromYesterday(): Promise<number> {
-  const current = state.get();
-  if (!db) return 0;
-  const yesterday = new Date(`${current.today}T00:00:00`);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const from = localDate(yesterday);
-  const n = await copyDay(db, from, current.today);
-  await refresh();
-  state.set({ ...state.get(), message: n > 0 ? `复制了昨天 ${n} 项（标估算）` : '昨天没有记录可复制' });
-  return n;
-}
 
 async function sinkTemplatesToday(): Promise<void> {
   if (!db) return;

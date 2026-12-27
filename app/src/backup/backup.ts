@@ -140,10 +140,18 @@ export const ALLOWED_COLUMNS: Record<string, readonly string[]> = {
   batches: ['batch_id', 'item_count', 'created_at'],
 };
 
-export async function dumpTables(db: Db): Promise<Record<string, Record<string, unknown>[]>> {
+export async function dumpTables(
+  db: Db,
+  options: { includeAiSettings?: boolean } = {},
+): Promise<Record<string, Record<string, unknown>[]>> {
+  const { includeAiSettings = false } = options;
   const out: Record<string, Record<string, unknown>[]> = {};
   for (const table of TABLES) {
-    out[table] = await db.all<Record<string, unknown>>(`SELECT * FROM ${table}`);
+    const rows = await db.all<Record<string, unknown>>(`SELECT * FROM ${table}`);
+    out[table] =
+      table === 'settings' && !includeAiSettings
+        ? rows.filter((row) => !(typeof row.key === 'string' && row.key.startsWith('ai.')))
+        : rows;
   }
   return out;
 }
@@ -212,7 +220,9 @@ export async function decryptBackup(envelope: BackupEnvelope, passphrase: string
     throw new Error(`KDF 迭代次数低于下限（${iterations}）`);
   }
   if (iterations > KDF_MAX_ITERATIONS) throw new Error('KDF 迭代次数超出上限');
-  if (envelope.ciphertext.length > MAX_BACKUP_BYTES) throw new Error('备份文件过大');
+  if (envelope.ciphertext.length > MAX_BACKUP_BYTES * 2) throw new Error('备份文件过大');
+  const rawBytes = fromB64(envelope.ciphertext);
+  if (rawBytes.length > MAX_BACKUP_BYTES) throw new Error('备份文件过大');
 
   const salt = fromB64(envelope.kdf.salt);
   const iv = fromB64(envelope.iv);
@@ -294,7 +304,15 @@ export function findAiSettingsRows(data: Record<string, Record<string, unknown>[
     .map((row) => row.key as string);
 }
 
-/** 导入前预览：只统计与校验，不写库 */
+/** 备份里的 AI 配置一律不导入：端点与同意必须由本机重新确认 */
+function stripAiSettings(data: Record<string, Record<string, unknown>[]>): Record<string, Record<string, unknown>[]> {
+  const settings = data.settings ?? [];
+  return {
+    ...data,
+    settings: settings.filter((row) => !(typeof row.key === 'string' && row.key.startsWith('ai.'))),
+  };
+}
+
 export function previewTables(data: Record<string, Record<string, unknown>[]>): PreviewRow[] {
   const preview: PreviewRow[] = [];
   for (const table of TABLES) {
@@ -316,15 +334,22 @@ export function previewTables(data: Record<string, Record<string, unknown>[]>): 
 export async function restoreTables(
   db: Db,
   data: Record<string, Record<string, unknown>[]>,
+  options: { sanitizeAi?: boolean; requireAllTables?: boolean } = {},
 ): Promise<number> {
-  previewTables(data);
+  const { sanitizeAi = true, requireAllTables = true } = options;
+  if (requireAllTables) {
+    const missing = TABLES.filter((table) => !Array.isArray(data[table]));
+    if (missing.length > 0) throw new Error(`备份缺少整表：${missing.join('、')}（拒绝清空缺失的表）`);
+  }
+  const payload = sanitizeAi ? stripAiSettings(data) : data;
+  previewTables(payload);
   let count = 0;
   await withTransaction(db, async () => {
     for (const table of [...TABLES].reverse()) {
       await db.run(`DELETE FROM ${table}`);
     }
     for (const table of TABLES) {
-      const rows = table === 'settings' ? data[table]?.filter((r) => !(typeof r.key === 'string' && r.key.startsWith('ai.'))) ?? [] : (data[table] ?? []);
+      const rows = payload[table] ?? [];
       for (const row of rows) {
         const cols = Object.keys(row);
         if (cols.length === 0) continue;
@@ -342,12 +367,14 @@ export async function restoreTables(
 
 /** 导入前的自动备份：返回可撤销用的快照（同一进程内有效） */
 export async function snapshotForUndo(db: Db): Promise<Record<string, Record<string, unknown>[]>> {
-  return dumpTables(db);
+  // 快照必须原样：连 ai.* 一起带走，撤销才谈得上「回到导入前」
+  return dumpTables(db, { includeAiSettings: true });
 }
 
 export async function undoRestore(
   db: Db,
   snapshot: Record<string, Record<string, unknown>[]>,
 ): Promise<number> {
-  return restoreTables(db, snapshot);
+  // 撤销要原样回到导入前，连 AI 设置一起还
+  return restoreTables(db, snapshot, { sanitizeAi: false });
 }

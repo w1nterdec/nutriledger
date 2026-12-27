@@ -11,7 +11,11 @@ const requireSeed = process.argv.includes('--require-seed');
 
 if (source && existsSync(source)) {
   const text = readFileSync(source, 'utf8');
-  const rows = JSON.parse(text);
+  const parsed = JSON.parse(text);
+  // 兼容三种来源：裸数组（build-usda）、{version, rows}、{schema_version, foods}（build.ts）
+  const rows = Array.isArray(parsed)
+    ? parsed
+    : (parsed.rows ?? parsed.foods ?? []);
   const version = createHash('sha256').update(text).digest('hex').slice(0, 16);
   writeFileSync(target, JSON.stringify({ version, rows }), 'utf8');
   console.log(`[embed-seed] 注入 ${rows.length} 条，version=${version} → ${target}`);

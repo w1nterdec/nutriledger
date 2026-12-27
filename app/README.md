@@ -16,8 +16,9 @@ pnpm install
 pnpm dev            # 浏览器预览（sql.js，可真的记一餐；不承诺持久）
 pnpm typecheck      # tsc --noEmit
 pnpm test           # vitest run（领域、仓储闭环、分析、备份、AI 契约）
-pnpm verify         # typecheck + test + build + 生产包断言（无调试句柄/种子/key）
-pnpm build          # typecheck + vite build → dist/
+pnpm verify         # typecheck + test + build + 生产包断言（无调试句柄/密钥形态/源码映射/本机绝对路径）
+pnpm build:release   # 发布构建：缺 SEED_JSON 直接失败
+pnpm build          # 注入种子 + vite build → dist/（typecheck 在 verify 里）
 pnpm cap:sync       # build 后同步到 android/
 ```
 
@@ -40,7 +41,7 @@ cd android && "$HOME/.gradle/wrapper/dists/gradle-8.14-all/c2qonpi39x1mddn7hk5gh
 
 ### 数据地基（2026-12-26，第 1 步）
 
-- schema v1 唯一 DDL 在 `src/db/schema.ts`（10 表：foods / food_portions / food_aliases / meal_entries / meal_templates / template_items / recipe_ingredients / goals / rule_events / settings）；来源七枚举、生熟三值、12 类目 CHECK、`source_ref` 幂等键、条目 `source_snapshot`/`category_snapshot`/`snap_*` 快照全部就位。技术方案 §4.2 已废止。
+- schema v1 唯一 DDL 在 `src/db/schema.ts`（12 表：foods / food_portions / food_aliases / meal_entries / meal_templates / template_items / recipe_ingredients / goals / rule_events / settings / batches / daily_goal）；来源七枚举、生熟三值、12 类目 CHECK、`source_ref` 幂等键、条目 `source_snapshot`/`category_snapshot`/`snap_*` 快照全部就位。技术方案 §4.2 已废止。
 - 数据层端口 `src/db/port.ts` + 真机适配器 `capDb.ts`（Capacitor SQLite，缺口令即按未加密打开并把状态标 `unavailable`）+ 测试替身 `memoryDb.ts`（node:sqlite）；迁移 `migrate.ts` 走 `PRAGMA user_version`，幂等。
 - 领域纯函数：`domain/round.ts`（10 kcal / 1 g / 10 mg、明细一位小数）、`domain/nutrition.ts`（快照×克数、NULL 不算 0、覆盖率）、`domain/goals.ts`（DRIs 2023 基准 × 活动系数，默认档算出 2150/1940–2370/81/60/323，与 `targets.ts` 一致）、`domain/dates.ts`（本地日、日界偏移、未来日判定）。
 - 测试 36 条：建库与迁移幂等、CHECK 约束、source_ref 唯一、目标行区间约束、快照不变性（改库不改历史）、删食物留快照、营养汇总与覆盖率、目标公式对账、舍入与日期。
@@ -55,7 +56,7 @@ cd android && "$HOME/.gradle/wrapper/dists/gradle-8.14-all/c2qonpi39x1mddn7hk5gh
 - **M2 拍照：契约与适配器已完成、未接线**：`ai/contract.ts` 只认菜名与克数区间、夹带营养字段一律丢弃（条目保留、流程继续）、置信只出高/中/低；`ai/openaiCompat.ts` 12 秒超时、强制 https、拒绝内嵌凭据、端点主机绑定、失败逐项降级到手动。缺的是 Key 安全存储（Keystore，T0.4）与相机取图/EXIF 剥离（T0.3）——没这两块不接 UI，避免把 Key 明文落盘。
 - 未验证：真机安装与返回键；SQLite 真机两项（加密库打不开、清缓存数据在）——自检页已内置，装上就能跑。本机无 adb 设备，模拟器也起不来（缺 hypervisor 驱动）。
 - 已在浏览器 sql.js 上端到端跑过 M1：自建「番茄炒蛋」→ 入篮子 → 确认入账 → 今日环 120 → 改克数 200 g → 240 kcal → 删除 → 撤销 → 日记读到 1 项 / 240 → 分析按覆盖率判「数据不足」。Web 预览库落 localStorage，**不承诺持久**；wasm 只在 `pnpm dev` 提供，不进 APK。
-- 未验证（种子）：尚无源数据，精选 150 条 + 菜品 15 道真实数据 0 条；流水线用夹具跑通。
+- 种子：150 条真实数据（135 食材 + 15 菜，USDA SR Legacy 逐条带出处；台湾食药署源不可达）。见 docs/数据来源与种子.md。
 - 测试：63 条（建库/迁移/CHECK、快照不变性与改库不回头、搜索、篮子入账、改克数、删除撤销、复制昨天、常吃沉淀、目标默认、分析规则、备份回环与降级拒绝、AI 契约与失败码）。
 
 ### 复核修复（2026-12-26，对应 `工作台/复核-nutriledger-MVP.md`）

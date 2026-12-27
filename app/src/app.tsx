@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import { currentRoute, navigate, onRouteChange, type RouteKey } from './router';
 import { boot, getDb, installBundledSeed, state } from './state/app';
 import { isOnboarded } from './db/repo';
@@ -34,6 +35,27 @@ export function App() {
   const [route, setRoute] = useState<RouteKey>(() => currentRoute().key);
 
   useEffect(() => onRouteChange((r) => setRoute(r.key)), []);
+
+  // 返回键：二级页退回一级页；一级页退回今日；今日上交给系统退出
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    const sub = CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+      const route = currentRoute();
+      if (route.params.length > 0 || canGoBack) {
+        window.history.back();
+        return;
+      }
+      if (route.key !== 'today') {
+        navigate('today');
+        return;
+      }
+      // 今日页：交还给系统退出（注册监听会顶掉默认行为，所以要显式退）
+      void CapacitorApp.exitApp();
+    });
+    return () => {
+      void sub.then((handle) => handle.remove());
+    };
+  }, []);
 
   // 首启灌种子：版本未变则内部直接跳过；没有种子文件时静默返回
   useEffect(() => {

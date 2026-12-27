@@ -210,3 +210,40 @@ describe('目标接线', () => {
     await db.close();
   });
 });
+
+describe('目标与幂等细节', () => {
+  it('命中快照分支也带回 fiber/calcium/iron', async () => {
+    const db = await fresh();
+    await saveGoalsFromProfile(db, { sex: 'female', ageBand: '18-29', activity: 'normal', direction: 'maintain' }, '2026-12-27');
+    const first = await goalsForDate(db, '2026-12-27');
+    const second = await goalsForDate(db, '2026-12-27');
+    expect(second.fiber_g).toBe(first.fiber_g);
+    expect(second.calcium_mg).toBe(first.calcium_mg);
+    expect(second.iron_mg).toBe(first.iron_mg);
+    expect(second.fiber_g).not.toBeNull();
+    await db.close();
+  });
+
+  it('同 key 换食物/换日期时身份与快照一起更新', async () => {
+    const db = await fresh();
+    const rice = await createCustomFood(db, {
+      name: '米饭', category: 'grain_potato', kcal_100: 130, protein_100: 3, fat_100: 0.3,
+      carb_100: 28, fiber_100: null, sodium_100: null,
+    });
+    const noodle = await createCustomFood(db, {
+      name: '面条', category: 'grain_potato', kcal_100: 130, protein_100: 4, fat_100: 0.5,
+      carb_100: 25, fiber_100: null, sodium_100: null,
+    });
+    const a = await getFood(db, rice);
+    const b = await getFood(db, noodle);
+    if (!a || !b) throw new Error('没建出来');
+    await addEntry(db, { food: a, grams: 100, localDate: '2026-12-27', mealType: 'lunch', id: 'same-key' });
+    await addEntry(db, { food: b, grams: 200, localDate: '2026-12-28', mealType: 'dinner', id: 'same-key' });
+    const rows = await db.all('SELECT * FROM meal_entries');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.food_name_snapshot).toBe('面条');
+    expect(rows[0]?.local_date).toBe('2026-12-28');
+    expect(rows[0]?.grams).toBe(200);
+    await db.close();
+  });
+});

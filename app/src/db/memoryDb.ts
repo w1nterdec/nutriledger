@@ -7,6 +7,7 @@ import type { Db, SqlParams } from './port';
  */
 export function openMemoryDb(): Db {
   const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
   return {
     async exec(sql) {
       db.exec(sql);

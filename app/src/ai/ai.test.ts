@@ -162,3 +162,33 @@ describe('端点与调用约束', () => {
     expect(called).toBe(0);
   });
 });
+
+describe('单位与字段口径', () => {
+  it('kg 声明对点值与区间同时生效', () => {
+    const parsed = parseAiResult({
+      items: [{ name: '米饭', grams: 0.2, grams_low: 0.15, grams_high: 0.25, unit: 'kg' }],
+    });
+    expect(parsed.items[0]?.gramsLow).toBe(150);
+    expect(parsed.items[0]?.gramsHigh).toBe(250);
+    expect(parsed.items[0]?.grams).toBe(210); // 取区间 60% 处
+  });
+
+  it('能量/千焦也算模型给的营养，进丢弃清单', () => {
+    const parsed = parseAiResult({
+      items: [{ name: '米饭', grams_low: 100, grams_high: 150, energy: 500, 千焦: 2000 }],
+    });
+    expect(parsed.dropped).toContain('energy');
+    expect(parsed.dropped).toContain('千焦');
+    expect(parsed.items[0]?.gramsLow).toBe(100);
+  });
+});
+
+describe('kg 与 range 别名', () => {
+  it('unit=kg 且给 range 数组时按千克换算', () => {
+    const parsed = parseAiResult({
+      items: [{ name: '牛奶', range: [0.15, 0.25], unit: 'kg' }],
+    });
+    expect(parsed.items[0]?.gramsLow).toBe(150);
+    expect(parsed.items[0]?.gramsHigh).toBe(250);
+  });
+});

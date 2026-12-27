@@ -41,14 +41,14 @@ Android 优先的营养记录 app（当前阶段：文档与设计稿已定版�
 ## 验证（改完必须跑，不许自创流程）
 
 - 提交前：`cd app && pnpm verify`（typecheck + vitest + build），三关全绿才算改完。
-- 测试只放 `app/src/**/*.test.ts`，与源码同目录；当前门槛只测四处：目标口径与领域计算、热量环几何、路由解析、后续的快照不变性与备份回环。
+- 测试只放 `app/src/**/*.test.ts`，与源码同目录；当前覆盖：目标口径与领域计算、热量环几何、路由解析、快照不变性、备份回环、事务与幂等、输入校验、自检纪律、种子灌库与更新、AI 契约与端点护栏、匹配阈值（114 条用例 / 21 个测试文件）。
 - 数字类改动必须同时改测试期望，否则视为改错（测试就是口径的护栏）。
 - 无法在本机验证的（真机返回键、热区、对比度、EXIF、SQLite 加密）一律写「未验证」，不许写成结论或「已达标」。
 
 ## 代码目录
 
 - `app/` — Capacitor + TypeScript + Vite + Preact 应用；`pnpm dev|build|cap:sync`，Android 构建见 `app/README.md`。
-- 包名 `com.local.nutrition` 为占位，Release 前与产品名一起定死。
+- 包名 `com.w1nterdec.nutriledger`，显示名 `nutriledger`（已定死）。
 - Android SDK：`D:\Android\Sdk`（写入 `app/android/local.properties`，不入库）。
 
 ## 仓库

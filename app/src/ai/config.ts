@@ -44,18 +44,17 @@ export async function saveAiSettings(db: Db, next: AiSettings): Promise<void> {
   }
 }
 
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i;
-
+/** 端点安全校验：与请求路径同一套（https、无内嵌凭据、非私网/回环/IPv4 映射） */
 export function validateEndpoint(endpoint: string): { ok: boolean; reason?: string } {
-  const basic = checkEndpoint(endpoint);
-  if (!basic.ok) return basic;
-  const host = new URL(endpoint).hostname;
-  if (PRIVATE_HOST.test(host)) return { ok: false, reason: '不接受私网或回环地址' };
-  return { ok: true };
+  return checkEndpoint(endpoint);
 }
 
 export function consentValid(settings: AiSettings): boolean {
   if (!settings.endpoint || !settings.model) return false;
-  const host = new URL(settings.endpoint).host;
-  return settings.consentedHost === host && settings.consentedModel === settings.model;
+  try {
+    const host = new URL(settings.endpoint).host;
+    return settings.consentedHost === host && settings.consentedModel === settings.model;
+  } catch {
+    return false;
+  }
 }

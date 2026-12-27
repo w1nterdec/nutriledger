@@ -156,12 +156,48 @@ describe('备份里的 AI 配置', () => {
     await migrate(db);
     await db.run("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('ai.endpoint', 'https://old', 'x')");
     await db.run("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('theme', 'white', 'x')");
-    const dump = await dumpTables(db);
-    expect((dump.settings ?? []).some((r) => r.key === 'ai.endpoint')).toBe(true);
 
-    await restoreTables(db, { ...dump, settings: [] });
+    // 导出阶段就不该带 AI 配置
+    const dump = await dumpTables(db);
+    expect((dump.settings ?? []).some((r) => r.key === 'ai.endpoint')).toBe(false);
+    expect((dump.settings ?? []).some((r) => r.key === 'theme')).toBe(true);
+
+    await restoreTables(db, dump);
     const keys = (await db.all<{ key: string }>('SELECT key FROM settings')).map((r) => r.key);
-    expect(keys).not.toContain('ai.endpoint');
+    expect(keys).toEqual(['theme']);
+    await db.close();
+  });
+
+  it('缺整表的备份拒绝恢复，不会把缺的表清空', async () => {
+    const db = await openMemoryDb();
+    await migrate(db);
+    await db.run("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('theme', 'white', 'x')");
+    const dump = await dumpTables(db);
+    const partial = { ...dump } as Record<string, Record<string, unknown>[]>;
+    delete partial['foods'];
+    await expect(restoreTables(db, partial)).rejects.toThrow('缺少整表');
+    const rows = await db.all('SELECT * FROM settings');
+    expect(rows).toHaveLength(1);
+    await db.close();
+  });
+});
+
+describe('撤销导入', () => {
+  it('撤销能把 AI 设置一起还原（快照含 ai.*）', async () => {
+    const db = await openMemoryDb();
+    await migrate(db);
+    await db.run("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('ai.endpoint', 'https://keep', 'x')");
+    await db.run("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('theme', 'white', 'x')");
+    const snapshot = await snapshotForUndo(db);
+    expect((snapshot.settings ?? []).some((r) => r.key === 'ai.endpoint')).toBe(true);
+
+    await restoreTables(db, { ...snapshot, settings: [{ key: 'theme', value: 'dark', updated_at: 'x' }] });
+    expect((await db.all('SELECT key FROM settings')).map((r) => r.key)).toEqual(['theme']);
+
+    await undoRestore(db, snapshot);
+    const keys = (await db.all('SELECT key FROM settings')).map((r) => r.key);
+    expect(keys).toContain('ai.endpoint');
+    expect(keys).toContain('theme');
     await db.close();
   });
 });

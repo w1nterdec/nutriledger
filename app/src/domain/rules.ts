@@ -19,6 +19,9 @@ export interface GoalsView {
   fat_g: number;
   carb_g: number;
   sodium_mg: number;
+  fiber_g?: number | null;
+  calcium_mg?: number | null;
+  iron_mg?: number | null;
 }
 
 export interface Finding {

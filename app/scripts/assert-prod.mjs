@@ -3,7 +3,13 @@ import { join } from 'node:path';
 
 
 const dist = 'dist';
-const forbidden = ['__nutriDb', 'sk-or-v1-'];
+const forbidden = [
+  '__nutriDb',
+  'sk-or-v1-',
+  /sk-[A-Za-z0-9]{16,}/,
+  /(?:api[_-]?key|secret|token|passwd)\s*[:=]\s*['"][^'"]{8,}['"]/i,
+];
+const suspicious = [/\/\/# sourceMappingURL=/, /[A-Za-z]:\\/, /\/[a-z]\/(?:nutrition|hermes|Users)\//];
 
 let failed = 0;
 function walk(dir) {
@@ -16,8 +22,15 @@ function walk(dir) {
     if (!/\.(js|css|html|json)$/.test(entry.name)) continue;
     const text = readFileSync(path, 'utf8');
     for (const needle of forbidden) {
-      if (text.includes(needle)) {
-        console.error(`[assert-prod] ${path} 含禁止字符串：${needle}`);
+      const hit = typeof needle === 'string' ? text.includes(needle) : needle.test(text);
+      if (hit) {
+        console.error(`[assert-prod] ${path} 含禁止内容：${needle}`);
+        failed += 1;
+      }
+    }
+    for (const pattern of suspicious) {
+      if (pattern.test(text)) {
+        console.error(`[assert-prod] ${path} 含可疑内容（${pattern}）：源码映射或本机绝对路径不该进包`);
         failed += 1;
       }
     }

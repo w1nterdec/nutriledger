@@ -34,6 +34,8 @@ export function Photo() {
   const [preview, setPreview] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [dropped, setDropped] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [captureId, setCaptureId] = useState(0);
 
   const manual = (text: string): void => {
     setPhase('error');
@@ -44,6 +46,7 @@ export function Photo() {
   const capture = async (): Promise<void> => {
     setPhase('working');
     setNote(null);
+    setCaptureId(Date.now());
     try {
       const settings = await loadAiSettings(getDb());
       if (!consentValid(settings)) {
@@ -129,6 +132,7 @@ export function Photo() {
       setNote('没有可入账的条目：先在本地库建这些食物，或改用手动记餐。');
       return;
     }
+    setBusy(true);
     try {
       const mealType = mealTypeForHour(new Date().getHours());
       await addEntries(
@@ -136,7 +140,7 @@ export function Photo() {
         usable.map((row, index) => ({
           food: row.food!,
           grams: row.item.grams,
-          key: `photo-${Date.now()}-${index}`,
+          key: `photo-${captureId}-${index}`,
           origin: 'estimated',
           confidence: confidenceOf(row),
         })),
@@ -150,6 +154,8 @@ export function Photo() {
       navigate('today');
     } catch (error) {
       setNote(`入账失败：${(error as Error).message}。改小克数或删掉该项再试。`);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -289,7 +295,7 @@ export function Photo() {
           ) : null}
 
           <div style="display:grid;gap:var(--sp-2);margin-top:var(--sp-4)">
-            <button class="btn" type="button" onClick={() => void commit()}>
+            <button class="btn" type="button" disabled={busy} onClick={() => void commit()}>
               确认入账 {rows.filter((r) => r.food).length} 项
             </button>
             <button class="btn ghost" type="button" onClick={() => navigate('log')}>

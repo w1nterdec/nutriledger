@@ -82,6 +82,10 @@ describe('端点与图片护栏', () => {
     for (const host of ['localhost', '127.0.0.1', '0.0.0.0', '10.1.2.3', '192.168.1.1', '169.254.1.1', '172.16.0.1', '100.64.0.1', '[::1]', '::ffff:127.0.0.1', '[fd00::1]', 'fe80::1']) {
       expect(isPrivateHost(host), host).toBe(true);
     }
+    // 真实链路经 new URL().hostname 会得到十六进制映射写法
+    for (const host of ['[::ffff:7f00:1]', '[::ffff:a00:1]', '[::ffff:c0a8:101]', '[64:ff9b::7f00:1]', '[::ffff:127.0.0.1]']) {
+      expect(isPrivateHost(new URL(`https://${host}/`).hostname), host).toBe(true);
+    }
     for (const host of ['api.openai.com', 'dashscope.aliyuncs.com', '172.32.0.1']) {
       expect(isPrivateHost(host), host).toBe(false);
     }
@@ -103,5 +107,13 @@ describe('端点与图片护栏', () => {
     const fetchImpl: FetchLike = async () => okResponse(config.endpoint);
     const result = await identifyMeal({ fetchImpl }, config, 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==');
     expect(result.failure).toBe('bad_image');
+  });
+});
+
+describe('私网判定的其它形态', () => {
+  it('IPv4-compatible 与 NAT64 本地前缀也拦', () => {
+    for (const host of ['[::127.0.0.1]', '[::7f00:1]', '[64:ff9b:1::7f00:1]', '[::FFFF:10.0.0.1]']) {
+      expect(isPrivateHost(new URL(`https://${host}/`).hostname), host).toBe(true);
+    }
   });
 });

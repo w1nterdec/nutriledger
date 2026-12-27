@@ -21,7 +21,7 @@ export interface ParsedAiResult {
 
 export type SkipCode = 'missing_name' | 'bad_range' | 'unit_unknown' | 'range_out_of_bounds' | 'not_object';
 
-const NUTRITION_FIELD = /(kcal|calorie|energy|protein|fat|carb|sugar|sodium|calcium|iron|fiber|fibre|营养|热量|卡路里|蛋白|脂肪|碳水|钠|钙|铁|纤维|糖)/i;
+const NUTRITION_FIELD = /(kcal|calorie|energy|kj|protein|fat|carb|sugar|sodium|calcium|iron|fiber|fibre|营养|能量|热量|千焦|卡路里|蛋白|脂肪|碳水|钠|钙|铁|纤维|糖)/i;
 
 export function pickGrams(low: number, high: number): number {
   const lo = Number.isFinite(low) ? Math.max(low, 0) : 0;
@@ -112,8 +112,22 @@ export function parseAiResult(raw: unknown): ParsedAiResult {
         skipped.push('unit_unknown');
         continue;
       }
-      if ((unit === 'kg' || unit === '千克') && typeof item.grams === 'number') {
-        item.grams = item.grams * 1000;
+      if (unit === 'kg' || unit === '千克') {
+        // 声明的单位对整条记录生效：点值、区间、数组区间一律换算成克
+        for (const key of ['grams', 'grams_low', 'grams_high', 'gramsLow', 'gramsHigh', 'grams_min', 'grams_max', 'range'] as const) {
+          const value = item[key];
+          if (Array.isArray(value) && value.length >= 2) {
+            item[key] = [Number(value[0]) * 1000, Number(value[1]) * 1000];
+          } else if (typeof value === 'number') {
+            item[key] = value * 1000;
+          }
+        }
+        if (Array.isArray(item.grams_range) && item.grams_range.length >= 2) {
+          item.grams_range = [Number(item.grams_range[0]) * 1000, Number(item.grams_range[1]) * 1000];
+        }
+        if (Array.isArray(item.gramsRange) && item.gramsRange.length >= 2) {
+          item.gramsRange = [Number(item.gramsRange[0]) * 1000, Number(item.gramsRange[1]) * 1000];
+        }
       }
     }
 
