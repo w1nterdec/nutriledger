@@ -1,53 +1,151 @@
+<div align="center">
+
 # nutriledger
 
-Android 优先的营养记录 app：快记一餐、看趋势，不追求实验室精度。数据只存本机，无账号、无遥测——拍照认菜、本地库算数，营养数字永不由 AI 编造。
+**把营养日记装进手机，数据只存本机**
 
-Capacitor + TypeScript + Vite + Preact，纯白 + 液态玻璃界面（dock / 展开菜单）。包名 `com.w1nterdec.nutriledger`，当前为 debug 签名 Pre-release 自用包，最新版见 [Releases](https://github.com/w1nterdec/nutriledger/releases)。
+![Capacitor](https://img.shields.io/badge/Capacitor-8-1199EE?logo=capacitor&logoColor=white) ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white) ![Preact](https://img.shields.io/badge/Preact-11-673AB8?logo=preact&logoColor=white) ![SQLite](https://img.shields.io/badge/SQLite-Local-2A9D8F?logo=sqlite&logoColor=white) ![Android](https://img.shields.io/badge/Android-First-3DDC84?logo=android&logoColor=white)
 
-## 目录
+快记一餐 · 常吃组合 · 拍照认菜 · 本地库算数 · 离线可用
 
-### 应用
+[功能](#功能) · [目录结构](#目录结构) · [核心技术](#核心技术) · [快速开始](#快速开始) · [数据模型](#数据模型) · [算法与口径](#算法与口径) · [AI 拍照](#ai-拍照) · [已知缺口](#已知缺口) · [变更记录](#变更记录)
 
-- **[app/](app/)** — 应用代码：今日 / 日记 / 记一餐 / 分析 / 我的五页，常吃组合、复制同餐、搜索篮子、快照入账、改克数、删除撤销。本地 SQLite 数据层（schema v2、事务、目标按日快照），加密备份导出与整库恢复。
-- **[app/README.md](app/README.md)** — Android 构建说明（JDK 21 与 gradle wrapper 绕法）。
+</div>
 
-### 文档
+---
 
-- **[docs/方案-v2.md](docs/方案-v2.md)** — 唯一执行口径：红线、MVP 冻结清单、克数口径、AI 多通道、工时与砍单顺序。
-- **[docs/方案-v3增补.md](docs/方案-v3增补.md)** — 只裁决冲突项，含 OpenNutriTracker 单向迁移导入（后置 v1.1）。
-- **[docs/产品定义.md](docs/产品定义.md)** — 目标用户、记餐流程、目标计算。
-- **[docs/技术方案.md](docs/技术方案.md)** — 技术栈、数据模型、AI 契约、性能预算、里程碑。
-- **[docs/功能优化清单-v3.md](docs/功能优化清单-v3.md)** — 功能 P0/P1/P2、状态矩阵、美学令牌。
-- **[docs/数据来源与种子.md](docs/数据来源与种子.md)** — 种子食物库来源与校验：150 条（135 基础食材 + 15 道配方菜，USDA SR Legacy 逐条带出处，仓外构建期注入，不随仓分发）。
-- **[docs/archive/](docs/archive/)** — 已废方案与旧设计稿，仅作背景。
+一款中式一餐的**本地优先**营养日记。Android 优先，数据全部存在手机本地 SQLite 里，无账号、无遥测；AI 只认菜名与克数，营养数字只由本地库计算，永不由 AI 编造。
 
-### 协作
+> **不替代医生。** 营养类应用不能取代医疗诊断。热量与营养素为估算值，不追求实验室精度；有特殊健康状况请咨询专业人士。
 
-- **[AGENTS.md](AGENTS.md)** — 给 AI 协作者的项目上下文与硬约束。
+## 功能
 
-## 当前状态
+- **今日**：热量环画出 ±10% 目标区间带，不做「还可吃」倒计时；三餐分区，常吃整餐组合一键记入，复制昨天同餐，空餐次直接记这一餐。
+- **记一餐**：三路入口 —— 常吃 / 复制（主路径）、搜索篮子、拍照识别。搜索支持汉字 / 全拼 / 首字母，选中进篮子合计，选餐次后批事务入账；本地没有的食物可自建，之后直接命中。
+- **常吃沉淀**：按「同日同餐次集合」自动沉淀整餐组合，记过的食堂 / 外卖搭配下次一次点按记入。
+- **日记**：按日回看，选中日可改克数、删除撤销、补记、每餐复制；未来日期不可选。
+- **分析**：7 天趋势与规则层搭配提示，页头明示有效天数 / 估算占比 / 覆盖率，数据不足时不出伪结论。
+- **拍照认菜**：自填 Key 存 KeyStore，上传前明示去向并剥离 EXIF；识别结果逐条编辑菜名 / 克数、本地匹配、估算标注，确认后才入账。无 Key / 断网 / 超时都有手动出口。
+- **种子食物库**：150 条（135 基础食材 + 15 道配方菜），USDA SR Legacy 逐条带出处，仓外构建期注入，不随仓分发；未记录营养留空显示「—」，不补 0。
+- **目标**：DRIs 2023 口径 + 活动系数 + 下限钳制，可手改、可跳过；目标按日快照，历史不随目标修改漂移。
+- **数据管理**：加密备份导出与整库恢复，导入先预览确认、导入前自动备份可撤销；删除全部数据双确认。
+- **离线可用**：记餐、搜索、分析全部本地完成，断网不影响主路径。
 
-- 已完成：数据层与记餐闭环、常吃沉淀、7 天分析与加密备份、种子库 150 条灌库、拍照识别接线（自填 Key 存 KeyStore，上传前剥离 EXIF，无 Key 走手动）。
-- 未验证：真机安装、返回键、状态栏 / 启动图、WebView 玻璃模糊与滚动帧率（浏览器模拟不代表真机）。
+## 目录结构
+
+```
+nutriledger/
+├── app/                       应用代码（Capacitor + TypeScript + Vite + Preact）
+│   ├── src/                   今日 / 日记 / 记一餐 / 分析 / 我的五页
+│   │                          本地 SQLite 数据层（schema v2、事务、目标快照）
+│   ├── android/               Capacitor 原生壳工程（包名 com.w1nterdec.nutriledger）
+│   ├── tools/seed/            种子流水线（仓外数据构建期注入，不入仓）
+│   └── README.md              Android 构建说明（JDK 21 与 gradle wrapper 绕法）
+├── docs/
+│   ├── 方案-v2.md             唯一执行口径：红线、MVP 冻结清单、克数口径
+│   ├── 方案-v3增补.md         冲突裁决，含 OpenNutriTracker 迁移导入（后置 v1.1）
+│   ├── 产品定义.md / 技术方案.md / 功能优化清单-v3.md
+│   ├── 数据来源与种子.md      种子来源与校验、授权显名
+│   └── archive/               已废方案与旧设计稿，仅作背景
+├── AGENTS.md                  给 AI 协作者的项目上下文与硬约束
+├── LICENSE                    MIT
+└── README.md
+```
+
+## 核心技术
+
+| 技术 | 体现 |
+|---|---|
+| 前端 | TypeScript + Preact + Vite，纯白 + 液态玻璃界面（dock / 展开菜单） |
+| 本地优先存储 | 原生 SQLite（schema v2），记录时营养快照入账，历史不随种子库修正漂移 |
+| 事务与幂等 | 批入账 / 复制 / 常吃 / 备份走事务（SAVEPOINT 嵌套），batches 幂等键防重试重复 |
+| 搜索 | 汉字 / 全拼 / 首字母别名，本地常吃与自建食物置顶 |
+| AI 识别 | 只输出菜名 + 克数区间 + 置信（高 / 中 / 低），营养字段剥离，本地库匹配后确认入账 |
+| 安全模型 | Key 只存 KeyStore，不入 SQLite / 备份 / 日志；照片 canvas 重编码剥 EXIF；`allowBackup=false` |
+| 跨端壳 | Capacitor 8 + Android Gradle 工程，debug 签名 Pre-release 自用包 |
 
 ## 快速开始
 
 ```bash
 cd app
 pnpm install
-pnpm dev          # 浏览器预览
-pnpm build        # typecheck + vite build
+pnpm dev          # 浏览器预览（sql.js 真跑）
+pnpm verify       # typecheck + 测试 + build + 生产包断言
 ```
 
-Android 构建见 [app/README.md](app/README.md)。
+Android 构建见 [app/README.md](app/README.md)，需要 JDK 21。最新版 APK 见 [Releases](https://github.com/w1nterdec/nutriledger/releases)。
 
-## 红线
+## 使用说明
 
-- AI 只认菜名与克数区间，永不输出营养数字；营养只由本地库计算，本地没有就标估算或显示「—」，不编数值。
-- 确认后才入账；估算逐条标注。
-- 照片上传前明示去向、剥离 EXIF；无 key / 断网时手动路径必须完整。
-- dock 五页固定：今日 / 日记 / 记一餐 / 分析 / 我的；食物库不是一级 tab。
+1. 首次打开先记一餐，目标可跳过、之后再设。
+2. 日常优先用**常吃 / 复制同餐**，食堂重复搭配一次点按记入；陌生菜用搜索或拍照。
+3. 拍照前在**我的**页填入自己的 API Key 并确认数据去向；不填 Key 手动路径完整可用。
+4. 攒够有效记录天数后，**分析**页给出 7 天趋势与搭配提示；估算占比过高时先补本地库再看结论。
+
+## 数据模型
+
+本地 SQLite，schema v2，要点：
+
+- **快照入账**：每条记录存营养快照 + 来源 + 可信度，种子库修正不改写历史。
+- **目标按日快照**：`daily_goal` 按日落库，改目标只影响之后。
+- **幂等批次**：`batches` 幂等键 + `source_ref`，重复导入 / 重试不重复入账。
+- **未知营养为 NULL**：界面显示「—」，分析计入覆盖率，不补 0、不编数值。
+- **克数口径**：入口可食部熟重，生熟字段区分，带骨食物换算。
+
+## 算法与口径
+
+- 热量四舍五入到 10，目标用 ±10% 区间带，消灭「超了 37 kcal」式焦虑；无 streak、无「还可吃」倒计时。
+- 目标公式：DRIs 2023 + 活动系数，下限钳制防减重目标破安全线；公式可溯源、可手改。
+- 分析按有效日门控：记录天数不足只显示数据不足，不出结论；规则层算硬指标，AI 只解释不算数。
+- 估算逐条标注，估算占比在分析页头明示。
+
+## AI 拍照
+
+AI 的边界写死：**只认菜，不报数**。输出只有菜名、克数区间、置信三档（高 / 中 / 低，无百分比）；返回里夹带的营养字段一律剥离。营养数字只查本地库，匹配不上标估算或显示「—」。
+
+- **Key 只存本机**：原生走 KeyStore，Web 只内存态；不进 SQLite、备份、日志、设置明文。端点校验 https / 无私网 / 无内嵌凭据，换 host 必须重新同意。
+- **照片先剥 EXIF**：上传前 canvas 重编码（长边 ≤1568、白底 JPEG），只传重编码产物，失败报错不降级直传原图；上传前明示 provider / host / model 去向。
+- **确认才入账**：逐条改克数 / 删除 / 增菜，本地匹配后批事务入账；无 Key、未同意、断网、超时、垃圾返回五种失败都给回手动出口。
+
+## 设计系统
+
+| 维度 | 取值 |
+|---|---|
+| 页面 | 纯白 `#FFFFFF`，墨色 `#18211C`，品牌绿 `#365F47` 唯一主色 |
+| 字体 | 宋体给标题 / 章节 / 环大数字，食物名与搜索词无衬线，行内数字等宽 |
+| 液态玻璃 | 只限 dock + 展开菜单浮起层：透白渐变 + `blur(22px) saturate(165%)` + 发丝边 + 内高光，不支持时 ≥92% 不透明兜底 |
+| 层级 | 白底靠发丝线 + 柔影分层，静态卡片不加 blur 防滚动掉帧 |
+| 动效 | 弹簧只给手感不给数据；环弧与数字计数无过冲，超区间只变色不抖动不红闪 |
+
+## 权限与隐私
+
+APK 权限只有 INTERNET 与生物识别。**不申请**：摄像头常驻权限（走系统 Photo Picker）、定位、相册全库、通讯录、短信、麦克风。
+
+`allowBackup=false`：系统备份与换机迁移不带走应用数据，换机请用应用内加密备份导出 / 恢复。食物数据不随仓分发，来源与许可见 [docs/数据来源与种子.md](docs/数据来源与种子.md)；OpenNutriTracker 只借鉴格式、不搬代码（GPL 边界）。
+
+## 测试
+
+```bash
+cd app && pnpm verify   # typecheck + vitest + build + 生产包断言
+```
+
+## 已知缺口
+
+- 真机未验证：安装 / 返回键 / 状态栏与启动图、WebView 玻璃模糊与滚动帧率、真机拍照全流程与 KeyStore 实际读写。
+- 台湾食药署源不可达，种子暂为 USDA 口径，与中文口径的一致性待抽样核。
+- OpenNutriTracker 单向迁移导入后置 v1.1（幂等键已建）。
+- 无条码 / 运动 / 断食 / 饮水 / 体重模块，MVP 冻结不做。
+- 当前为 debug 签名 Pre-release 自用包，非商店正式版。
+
+## 变更记录
+
+1. **M0 骨架**：五页占位 + dock + 令牌 + 路由 + 热量环，诚实标注未完成项。
+2. **数据地基**：schema 定稿、SQLite 适配、领域层、种子流水线、测试地基与 CI。
+3. **记餐闭环**：搜索篮子、常吃沉淀、复制同餐、改克数、删除撤销、日记回看，浏览器端到端实测。
+4. **分析与备份**：7 天分析 + 规则提示 + 覆盖率门槛，AES-GCM 加密备份回环。
+5. **v0.3.0 成片**：包名定死 `com.w1nterdec.nutriledger`，schema v2（CHECK 触发器 + batches 幂等 + 目标快照），事务覆盖批入账 / 复制 / 常吃 / 备份 / 迁移，目标 DRIs 2023 接线，常吃整餐组合，AI 契约加固，隐私页与删数据双确认，MIT LICENSE。
+6. **v0.4.0**：种子 150 条真实数据灌库（USDA SR Legacy 逐条出处，仓外构建期注入）；拍照识别接线（KeyStore 存 Key、EXIF 剥离、确认卡入账、五种失败回手动）；权限收口至 INTERNET + 生物识别。
 
 ## License
 
-[MIT](LICENSE)。食物数据不随仓分发，来源与许可见 [docs/数据来源与种子.md](docs/数据来源与种子.md)；OpenNutriTracker 只借鉴格式、不搬代码。
+[MIT](LICENSE)。食物数据不随仓分发，来源与许可见 [docs/数据来源与种子.md](docs/数据来源与种子.md)。
