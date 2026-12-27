@@ -51,3 +51,5 @@ desktop.ini
 *.tmp
 .cache/
 **/public/assets/
+app/src/generated/
+app/public/seed.json

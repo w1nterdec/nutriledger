@@ -1,7 +1,7 @@
 {
   "name": "nutrition-app",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "packageManager": "pnpm@12.15.0",
   "engines": {
@@ -11,17 +11,22 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "verify": "tsc --noEmit && vitest run && vite build && node scripts/assert-prod.mjs",
-    "build": "tsc --noEmit && vite build",
+    "verify": "tsc --noEmit && vitest run && node scripts/embed-seed.mjs && vite build && node scripts/embed-seed.mjs --dist && node scripts/assert-prod.mjs",
+    "build": "node scripts/embed-seed.mjs && vite build && node scripts/embed-seed.mjs --dist",
     "preview": "vite preview --port 4173",
     "cap:sync": "tsc --noEmit && vite build && cap sync android",
     "seed": "tsx tools/seed/build.ts",
     "predev": "node scripts/copy-wasm.mjs",
-    "assert:prod": "node scripts/assert-prod.mjs"
+    "assert:prod": "node scripts/assert-prod.mjs",
+    "seed:usda": "tsx tools/seed/build-usda.ts",
+    "seed:embed": "node scripts/embed-seed.mjs"
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "8.0.1",
     "@capacitor-community/sqlite": "8.1.1",
     "@capacitor/android": "8.7.2",
+    "@capacitor/app": "8.1.3",
+    "@capacitor/camera": "8.2.10",
     "@capacitor/core": "8.7.2",
     "pinyin-pro": "3.29.5",
     "preact": "11.3.0",

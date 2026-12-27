@@ -7,7 +7,7 @@ import { useObservable } from '../state/observable';
 const ITEMS = [
   { label: '档案与目标', todo: '待 M1 补充' },
   { label: '自建食物与归档', todo: '已可用（记一餐页）' },
-  { label: 'AI 识别设置', todo: '待 Keystore' },
+
   { label: '从 OpenNutriTracker 导入', todo: 'v1.1' },
 ];
 
@@ -76,6 +76,10 @@ export function Mine() {
         <button class="entry" type="button" onClick={() => navigate('selfcheck')}>
           <span class="list">数据自检</span>
           <span class="cap">打开 →</span>
+        </button>
+        <button class="entry" type="button" onClick={() => navigate('aisetup')}>
+          <span class="list">AI 识别设置</span>
+          <span class="cap">Key 存 KeyStore →</span>
         </button>
         <button class="entry" type="button" onClick={() => navigate('privacy')}>
           <span class="list">数据去向</span>

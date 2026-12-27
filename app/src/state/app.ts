@@ -7,6 +7,8 @@ import {
   copyDay,
   copySameMeal,
   mealTypeForHour,
+  installSeed,
+  type SeedRow,
   createCustomFood as createFood,
   entriesOfDate,
   goalsForDate,
@@ -248,6 +250,22 @@ export function removeFromBasket(key: string): void {
 export function clearBasket(): void {
   saveBasket([]);
   state.set({ ...state.get(), basket: [] });
+}
+
+/** 首启灌种子（幂等，版本未变直接跳过）；没有种子文件也能跑 */
+export async function installBundledSeed(): Promise<{ inserted: number; skipped: number }> {
+  if (!db) return { inserted: 0, skipped: 0 };
+  try {
+    const res = await fetch('seed.json', { cache: 'no-store' });
+    if (!res.ok) return { inserted: 0, skipped: 0 };
+    const payload = (await res.json()) as { version: string; rows: SeedRow[] };
+    if (!Array.isArray(payload.rows) || payload.rows.length === 0) return { inserted: 0, skipped: 0 };
+    const result = await installSeed(db, payload.rows, payload.version);
+    if (result.inserted > 0) await refresh();
+    return result;
+  } catch {
+    return { inserted: 0, skipped: 0 };
+  }
 }
 
 /** 复制「同餐次」：昨天同餐次优先，没有就降级最近一餐并注明 */

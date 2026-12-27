@@ -1,9 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** 生产包断言：调试句柄、种子数据、API key 样式的字符串都不许出现在构建产物里 */
+/** 生产包断言：调试句柄与 API key 形态字符串不许出现；种子数据单独随包（public/seed.json）*/
 const dist = 'dist';
-const forbidden = ['__nutriDb', 'seed.json', 'sk-or-v1-'];
+const forbidden = ['__nutriDb', 'sk-or-v1-'];
 
 let failed = 0;
 function walk(dir) {

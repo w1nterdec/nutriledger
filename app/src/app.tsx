@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { Capacitor } from '@capacitor/core';
 import { currentRoute, onRouteChange, type RouteKey } from './router';
-import { boot, state } from './state/app';
+import { boot, installBundledSeed, state } from './state/app';
 import { Dock } from './ui/Dock';
 import { ErrorBoundary } from './ui/ErrorBoundary';
 import { Today } from './pages/Today';
@@ -12,6 +12,8 @@ import { Analysis } from './pages/Analysis';
 import { Mine } from './pages/Mine';
 import { SelfCheck } from './pages/SelfCheck';
 import { Privacy } from './pages/Privacy';
+import { Photo } from './pages/Photo';
+import { AiSetup } from './pages/AiSetup';
 
 const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   today: Today,
@@ -21,12 +23,31 @@ const VIEWS: Record<RouteKey, () => ComponentChildren> = {
   mine: Mine,
   selfcheck: SelfCheck,
   privacy: Privacy,
+  photo: Photo,
+  aisetup: AiSetup,
 };
 
 export function App() {
   const [route, setRoute] = useState<RouteKey>(() => currentRoute().key);
 
   useEffect(() => onRouteChange((r) => setRoute(r.key)), []);
+
+  // 首启灌种子：版本未变则内部直接跳过；没有种子文件时静默返回
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (let i = 0; i < 40 && !cancelled; i += 1) {
+        if (state.get().status === 'ready') {
+          await installBundledSeed();
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     void boot(async () => {

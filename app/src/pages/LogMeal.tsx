@@ -12,6 +12,7 @@ import {
   search,
 } from '../state/app';
 import { CATEGORIES, type Category, type MealType } from '../db/schema';
+import { navigate } from '../router';
 import { mealTypeForHour } from '../db/repo';
 
 const CATEGORY_LABEL: Record<Category, string> = {
@@ -162,6 +163,11 @@ export function LogMeal() {
       </div>
       <div class="rule" />
 
+      <button class="entry" type="button" onClick={() => navigate('photo')} style="padding-left:0;padding-right:0">
+        <span class="list">拍照识别</span>
+        <span class="cap">可选 · 结果要确认 →</span>
+      </button>
+
       <div class="search-input">
         <input
           type="search"
@@ -278,7 +284,7 @@ export function LogMeal() {
       )}
 
       <p class="note">
-        红线：数字只来自你填或种子库的每 100 g 值；未知显示「—」，不当 0。拍照识别未接线（需要先有 Key 的安全存储）。
+        红线：数字只来自你填或种子库的每 100 g 值；未知显示「—」，不当 0。拍照识别可选用，结果要你确认才入账。
       </p>
     </div>
   );

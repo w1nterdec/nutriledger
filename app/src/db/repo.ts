@@ -142,6 +142,101 @@ export async function getFood(db: Db, id: string): Promise<FoodRow | null> {
 }
 
 /** 搜索：名称/别名都走 norm（汉字、拼音、首字母都在 name_norm / alias_norm 里）；常吃置顶 */
+/** 种子灌库：按 source_ref 幂等，同一条重复导入不覆盖用户改动 */
+export interface SeedRow {
+  id: string;
+  name: string;
+  name_norm: string;
+  category: string;
+  source: string;
+  source_ref: string | null;
+  state: string;
+  basis: string;
+  edible_pct: number | null;
+  kcal_100: number | null;
+  protein_100: number | null;
+  fat_100: number | null;
+  carb_100: number | null;
+  fiber_100: number | null;
+  sodium_100: number | null;
+  calcium_100: number | null;
+  iron_100: number | null;
+  added_sugar_100: number | null;
+  quality_flags: string[];
+  license_note: string | null;
+  fetched_at: string | null;
+  aliases: { alias: string; kind: string }[];
+}
+
+export async function installSeed(
+  db: Db,
+  rows: readonly SeedRow[],
+  version: string,
+): Promise<{ inserted: number; skipped: number }> {
+  const installed = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'seed.version'");
+  if (installed[0]?.value === version) return { inserted: 0, skipped: rows.length };
+
+  let inserted = 0;
+  let skipped = 0;
+  await withTransaction(db, async () => {
+    for (const row of rows) {
+      const exists = await db.all<{ id: string }>(
+        'SELECT id FROM foods WHERE source_ref = ? OR id = ?',
+        [row.source_ref, row.id],
+      );
+      if (exists[0]) {
+        skipped += 1;
+        continue;
+      }
+      await db.run(
+        `INSERT INTO foods (id, name, name_norm, category, source, source_ref, state, basis, edible_pct,
+           kcal_100, protein_100, fat_100, carb_100, fiber_100, sodium_100, calcium_100, iron_100,
+           added_sugar_100, quality_flags, license_note, fetched_at, pinned, archived, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+        [
+          row.id,
+          row.name,
+          row.name_norm,
+          row.category,
+          row.source,
+          row.source_ref,
+          row.state,
+          row.basis,
+          row.edible_pct,
+          row.kcal_100,
+          row.protein_100,
+          row.fat_100,
+          row.carb_100,
+          row.fiber_100,
+          row.sodium_100,
+          row.calcium_100,
+          row.iron_100,
+          row.added_sugar_100,
+          JSON.stringify(row.quality_flags ?? []),
+          row.license_note,
+          row.fetched_at,
+          now(),
+          now(),
+        ],
+      );
+      const ts = now();
+      for (const alias of row.aliases ?? []) {
+        await db.run(
+          `INSERT OR IGNORE INTO food_aliases (id, food_id, alias, alias_norm, kind, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [crypto.randomUUID(), row.id, alias.alias, normName(alias.alias), alias.kind, ts],
+        );
+      }
+      inserted += 1;
+    }
+    await db.run(
+      "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('seed.version', ?, ?)",
+      [version, now()],
+    );
+  });
+  return { inserted, skipped };
+}
+
 export async function searchFoods(db: Db, query: string, limit = 20): Promise<FoodRow[]> {
   const q = normName(query);
   if (!q) {
