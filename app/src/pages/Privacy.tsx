@@ -1,6 +1,5 @@
 import { navigate } from '../router';
 
-/** 数据去向：逐目的地写清什么离开设备，不写空话 */
 const ROWS: { title: string; body: string }[] = [
   {
     title: '手机本地数据库',

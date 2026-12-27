@@ -1,15 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 import { SecureStorage } from '@aparajita/capacitor-secure-storage';
 
-/**
- * API Key 存放：原生走 KeyStore 背书的安全存储，绝不进 SQLite / 备份 / 日志 / 设置明文。
- * Web 只放内存（刷新即失），且不发请求——浏览器不是目标平台。
- */
 export interface AiKeyStore {
   read(): Promise<string | null>;
   write(key: string): Promise<void>;
   clear(): Promise<void>;
-  /** true = 落在 Keystore；false = 仅内存（Web） */
+
   persistent: boolean;
 }
 
@@ -50,7 +46,7 @@ export function createKeyStore(): AiKeyStore {
       try {
         await SecureStorage.remove(STORAGE_KEY);
       } catch {
-        // 没有也算清掉
+
       }
     },
   };

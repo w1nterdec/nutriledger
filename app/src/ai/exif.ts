@@ -1,7 +1,3 @@
-/**
- * 上传前重编码：不传原图，只用 canvas 重新编码后的 JPEG。
- * 目的：剥离 EXIF（含 GPS）、修正方向、把长边压到 1568、失败就报错让用户重拍。
- */
 export const MAX_EDGE = 1568;
 export const JPEG_QUALITY = 0.85;
 
@@ -14,7 +10,7 @@ export class ImageDecodeError extends Error {
 
 export interface Reencoded {
   blob: Blob;
-  /** 只用于本地预览与上传，不含任何元数据 */
+
   dataUrl: string;
   width: number;
   height: number;
@@ -39,7 +35,6 @@ export async function reencodeImage(input: Blob): Promise<Reencoded> {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new ImageDecodeError('画布不可用，请重拍');
 
-  // 白底：透明 PNG 转 JPEG 不至于变黑
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, width, height);
   ctx.drawImage(bitmap, 0, 0, width, height);
@@ -56,7 +51,6 @@ export async function reencodeImage(input: Blob): Promise<Reencoded> {
   return { blob, dataUrl, width, height, bytes: blob.size };
 }
 
-/** 运行时校验：适配器只接受这种本地重编码产物 */
 export function isReencodedJpeg(value: string): boolean {
   return value.startsWith('data:image/jpeg;base64,') && value.length > 64 && value.length < 8 * 1024 * 1024;
 }

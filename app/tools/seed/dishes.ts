@@ -1,9 +1,6 @@
-/**
- * 菜品层：配方推导（来源标记 recipe，逐条带配方与推导说明）
- * 口径：每 100 g = 配料营养按克数加权求和 ÷ 成品克数；任一配料某营养未知 → 该营养留 null，不猜 0。
- */
+
 export interface RecipeItem {
-  /** 必须能在种子库里按中文名找到 */
+
   name: string;
   grams: number;
 }
@@ -12,7 +9,7 @@ export interface Recipe {
   name: string;
   items: RecipeItem[];
   note: string;
-  /** 成品克数（加水/蒸发的按成品算；不填=配料克数之和） */
+
   productGrams?: number;
 }
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** 生产包断言：调试句柄与 API key 形态字符串不许出现；种子数据单独随包（public/seed.json）*/
+
 const dist = 'dist';
 const forbidden = ['__nutriDb', 'sk-or-v1-'];
 

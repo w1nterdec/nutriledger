@@ -1,12 +1,7 @@
-/**
- * USDA FoodData Central · SR Legacy 解析（长表 → 每 100 g 宽表）
- * 数据本体不进仓：调用方给目录，产物写到仓外。
- */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { SeedFood } from './types';
 
-/** SR Legacy nutrient id（USDA 固定编号） */
 export const NUTRIENT_ID = {
   kcal: '1008',
   protein: '1003',
@@ -18,7 +13,6 @@ export const NUTRIENT_ID = {
   iron: '1089',
 } as const;
 
-/** 极简 CSV：处理引号内的逗号与转义引号 */
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -84,7 +78,6 @@ export function loadFoods(dir: string): FoodDescription[] {
   return out;
 }
 
-/** food_nutrient 长表 → fdcId -> nutrientId -> 值每 100 g */
 export function loadNutrients(dir: string): Map<string, Record<string, number>> {
   const rows = parseCsv(readFileSync(join(dir, 'food_nutrient.csv'), 'utf8'));
   const head = rows[0] ?? [];
@@ -106,7 +99,6 @@ export function loadNutrients(dir: string): Map<string, Record<string, number>> 
   return out;
 }
 
-/** 把一条 USDA 记录转成种子食物（每 100 g，未记录留 null 绝不补 0） */
 export function toSeedFood(
   pick: {
     fdcId: string;

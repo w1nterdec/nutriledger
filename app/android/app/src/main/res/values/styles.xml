@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <!-- 纯白版：状态栏/导航栏一律白底深色图标，安全区不露奶油色 -->
     <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="colorPrimary">@color/colorPrimary</item>
         <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
@@ -25,9 +24,8 @@
     </style>
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="android:background">@drawable/splash_bg</item>
+        <item name="android:background">@color/appWhite</item>
         <item name="windowSplashScreenBackground">@color/appWhite</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_mark</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@color/appWhite</item>
     </style>

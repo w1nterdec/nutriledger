@@ -1,29 +1,24 @@
-/**
- * AI 契约（方案-v2 §五 / 复核 P0-3）：
- * - AI 只出菜名与克数区间，任何营养数字字段一律丢弃（不整单作废）
- * - 置信只出高/中/低三档，模型自报的百分比永不展示
- * - 克数取区间中位偏上，作为默认值
- */
+
 export type Confidence = 'high' | 'medium' | 'low';
 
 export interface AiItem {
   name: string;
   gramsLow: number;
   gramsHigh: number;
-  /** 默认克数：区间中位偏上（low + 60% 区间宽） */
+
   grams: number;
   confidence: Confidence;
 }
 
 export interface ParsedAiResult {
   items: AiItem[];
-  /** 被丢弃的营养字段名（用于「已忽略模型给的营养值」提示） */
+
   dropped: string[];
-  /** 被跳过的条目原因码（不带原文，避免把模型输出原文带进 UI） */
+
   skipped: SkipCode[];
 }
 
-/** 跳过原因码（稳定可测，不展示模型原文） */
+
 export type SkipCode = 'missing_name' | 'bad_range' | 'unit_unknown' | 'range_out_of_bounds' | 'not_object';
 
 const NUTRITION_FIELD = /(kcal|calorie|energy|protein|fat|carb|sugar|sodium|calcium|iron|fiber|fibre|营养|热量|卡路里|蛋白|脂肪|碳水|钠|钙|铁|纤维|糖)/i;
@@ -51,7 +46,7 @@ function bucketConfidence(value: unknown): Confidence {
   return 'medium';
 }
 
-/** 菜名剥离夹带营养：去掉「(200kcal)」「【蛋白质 12g】」这类尾巴 */
+
 export function stripNutritionFromName(raw: string): string {
   const bracket = /[（(【\[][^）)】\]]*?(kcal|千卡|千焦|kj|热量|卡路里|蛋白质|脂肪|碳水|钠)[^）)】\]]*[）)】\]]/gi;
   const trailing = /\s*\d+(\.\d+)?\s*(kcal|千卡|kj)\b/gi;
@@ -108,7 +103,7 @@ export function parseAiResult(raw: unknown): ParsedAiResult {
       if (NUTRITION_FIELD.test(key)) dropped.add(key);
     }
 
-    // 单位纪律：只接受克（或 kg/ml 明确换算）；其它单位不当克
+
     const unitRaw = item.unit ?? item.unit_name ?? item.measure;
     if (unitRaw !== undefined && unitRaw !== null) {
       const unit = String(unitRaw).trim().toLowerCase();
@@ -148,7 +143,7 @@ export function parseAiResult(raw: unknown): ParsedAiResult {
   return { items, dropped: [...dropped], skipped };
 }
 
-/** 请求提示词：明确禁止输出营养数值（系统侧仍会丢弃，双保险） */
+
 export const SYSTEM_PROMPT =
   '你是食堂餐盘识别助手。只输出菜品名称与克数区间，绝不输出任何热量或营养素数值。' +
   '输出 JSON：{"items":[{"name":"菜名","grams_low":整数,"grams_high":整数,"confidence":"high|medium|low"}]}。' +

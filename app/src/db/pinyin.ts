@@ -1,6 +1,5 @@
 import { pinyin } from 'pinyin-pro';
 
-/** 自建食物的拼音别名：全拼与首字母（运行时生成，随食物一起入库） */
 export interface PinyinAlias {
   alias: string;
   norm: string;

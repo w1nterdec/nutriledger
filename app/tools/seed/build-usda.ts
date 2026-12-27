@@ -1,8 +1,4 @@
-/**
- * USDA SR Legacy → seed.json（每 100 g 宽表）
- * 用法：pnpm seed:usda --dir <SR Legacy CSV 目录> --out <仓外目录>
- * 数据本体与产物都不进仓：--out 落在仓内直接报错。
- */
+
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -30,7 +26,7 @@ function scoreCandidate(candidate: FoodDescription, curated: CuratedUsda): numbe
   }
   const junk = ['babyfood', 'infant', 'fast food', 'restaurant', 'usda commodity'];
   if (junk.some((word) => text.includes(word))) return -1;
-  // 越短越像基础食材
+
   return 100 - candidate.description.length / 10 - hits;
 }
 
@@ -98,7 +94,7 @@ function main(): void {
       rejected.push(`${curated.zh}（缺数值）`);
       continue;
     }
-    // 越界即丢弃：热量 0–900、宏量 0–100、钠 0–40000
+
     const bad =
       (built.kcal_100 !== null && (built.kcal_100 < 0 || built.kcal_100 > 900)) ||
       [built.protein_100, built.fat_100, built.carb_100].some((v) => v !== null && (v < 0 || v > 100)) ||
@@ -115,7 +111,7 @@ function main(): void {
     descOf.set(built.name, candidate.description);
   }
 
-  // ── 菜品层：配方加权推导（recipe） ──
+
   const byName = new Map(seed.map((row) => [row.name, row]));
   const NUTRIENTS = ['kcal_100', 'protein_100', 'fat_100', 'carb_100', 'fiber_100', 'sodium_100', 'calcium_100', 'iron_100'] as const;
   const missingIngredient: string[] = [];
@@ -155,7 +151,7 @@ function main(): void {
     };
     for (const key of NUTRIENTS) {
       const known = items.filter((x) => x.food![key] !== null);
-      if (known.length !== items.length) continue; // 有未知就留 null，不猜
+      if (known.length !== items.length) continue;
       const total = items.reduce((sum, x) => sum + ((x.food![key] as number) * x.item.grams) / 100, 0);
       (dish as unknown as Record<string, number>)[key] = Number(((total / productGrams) * 100).toFixed(1));
     }

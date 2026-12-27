@@ -2,22 +2,19 @@ import type { Category, FoodState } from '../../../src/db/schema';
 
 export interface CuratedUsda {
   zh: string;
-  /** SR Legacy description 里的关键词（全部命中才算候选，可写多个） */
+
   terms: string[];
-  /** 排除词：命中即淘汰 */
+
   exclude?: string[];
-  /** 明确指定 fdc_id（关键词挑不准时用） */
+
   fdcId?: string;
   category: Category;
   state?: FoodState;
 }
 
-/**
- * 150 条中文主食谱（口语名）↔ USDA SR Legacy。
- * 命名口径：用中国人日常叫法，英文描述进 alias 便于反查。
- */
+
 export const CURATED_USDA: CuratedUsda[] = [
-  // ── 谷薯 26 ──
+
   { zh: '大米（生）', terms: ['rice', 'white', 'long-grain', 'regular', 'raw'], category: 'grain_potato' },
   { zh: '糙米（生）', terms: ['rice', 'brown', 'long-grain', 'raw'], exclude: ['cooked'], category: 'grain_potato' },
   { zh: '糯米（生）', terms: ['rice', 'glutinous', 'uncooked'], fdcId: '168883', category: 'grain_potato' },
@@ -26,7 +23,7 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '玉米面', terms: ['cornmeal', 'whole-grain', 'yellow'], category: 'grain_potato' },
   { zh: '小麦粉', terms: ['wheat', 'flour', 'white', 'all-purpose'], category: 'grain_potato' },
   { zh: '面条（生）', terms: ['noodles', 'egg', 'dry', 'enriched'], category: 'grain_potato' },
-  
+
   { zh: '面包', terms: ['bread', 'white', 'commercially', 'prepared'], fdcId: '174924', category: 'grain_potato', state: 'cooked' },
   { zh: '燕麦片（生）', terms: ['cereals', 'oats', 'regular', 'quick'], category: 'grain_potato' },
   { zh: '荞麦（生）', terms: ['buckwheat'], exclude: ['flour'], category: 'grain_potato' },
@@ -40,14 +37,14 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '粉丝（干）', terms: ['noodles', 'chinese', 'cellophane'], category: 'grain_potato' },
   { zh: '意大利面（干）', terms: ['pasta', 'dry', 'enriched'], category: 'grain_potato' },
   { zh: '饼干', terms: ['crackers', 'saltines'], category: 'grain_potato', state: 'cooked' },
-  
-  
+
+
   { zh: '米饭（熟）', terms: ['rice', 'white', 'long-grain', 'cooked'], exclude: ['restaurant'], category: 'grain_potato', state: 'cooked' },
   { zh: '土豆泥', terms: ['potatoes', 'mashed', 'dehydrated'], category: 'grain_potato', state: 'cooked' },
 
-  // ── 蔬菜 30 ──
+
   { zh: '大白菜', terms: ['cabbage', 'chinese', 'pe-tsai'], category: 'vegetable' },
-  
+
   { zh: '菠菜', terms: ['spinach', 'raw'], category: 'vegetable' },
   { zh: '生菜', terms: ['lettuce', 'cos or romaine', 'raw'], category: 'vegetable' },
   { zh: '芹菜', terms: ['celery', 'raw'], category: 'vegetable' },
@@ -77,7 +74,7 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '冬瓜', terms: ['waxgourd'], category: 'vegetable' },
   { zh: '甜椒', terms: ['peppers', 'sweet', 'red', 'raw'], category: 'vegetable' },
 
-  // ── 水果 20 ──
+
   { zh: '苹果', terms: ['apples', 'raw', 'with skin'], category: 'fruit' },
   { zh: '香蕉', terms: ['bananas', 'raw'], category: 'fruit' },
   { zh: '橙子', terms: ['oranges', 'raw', 'all commercial'], category: 'fruit' },
@@ -93,13 +90,13 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '猕猴桃', terms: ['kiwifruit', 'green', 'raw'], category: 'fruit' },
   { zh: '樱桃', terms: ['cherries', 'sweet', 'raw'], category: 'fruit' },
   { zh: '柠檬', terms: ['lemons', 'raw', 'without peel'], category: 'fruit' },
-  
+
   { zh: '葡萄干', terms: ['raisins', 'seedless'], category: 'fruit' },
   { zh: '柿子', terms: ['persimmons', 'raw'], category: 'fruit' },
   { zh: '石榴', terms: ['pomegranates', 'raw'], category: 'fruit' },
   { zh: '牛油果', terms: ['avocados', 'raw'], category: 'fruit' },
 
-  // ── 肉禽 18 ──
+
   { zh: '猪里脊', terms: ['pork', 'fresh', 'loin', 'tenderloin', 'raw'], category: 'meat_poultry' },
   { zh: '猪瘦肉', terms: ['pork', 'fresh', 'loin', 'separable lean', 'raw'], category: 'meat_poultry' },
   { zh: '五花肉', terms: ['pork', 'fresh', 'belly', 'raw'], category: 'meat_poultry' },
@@ -116,25 +113,25 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '火鸡肉', terms: ['turkey', 'breast', 'raw'], category: 'meat_poultry' },
   { zh: '培根', terms: ['bacon'], fdcId: '167712', category: 'meat_poultry', state: 'cooked' },
   { zh: '火腿', terms: ['ham', 'whole'], fdcId: '167876', category: 'meat_poultry', state: 'cooked' },
-  
+
   { zh: '午餐肉', terms: ['luncheon meat', 'pork'], category: 'meat_poultry', state: 'cooked' },
 
-  // ── 水产 14 ──
+
   { zh: '鲤鱼', terms: ['fish', 'carp', 'raw'], fdcId: '171952', category: 'aquatic' },
   { zh: '三文鱼', terms: ['salmon', 'raw'], exclude: ['smoked'], category: 'aquatic' },
   { zh: '金枪鱼', terms: ['tuna', 'fresh', 'raw'], category: 'aquatic' },
   { zh: '鳕鱼', terms: ['cod', 'atlantic', 'raw'], category: 'aquatic' },
-  
+
   { zh: '虾', terms: ['shrimp', 'raw'], category: 'aquatic' },
   { zh: '蟹', terms: ['crab', 'raw'], category: 'aquatic' },
-  
+
   { zh: '扇贝', terms: ['scallop'], fdcId: '167742', category: 'aquatic', state: 'cooked' },
   { zh: '鱿鱼', terms: ['squid', 'raw'], category: 'aquatic' },
   { zh: '海带', terms: ['kelp', 'raw'], category: 'aquatic' },
   { zh: '紫菜', terms: ['seaweed', 'laver'], category: 'aquatic' },
   { zh: '牡蛎', terms: ['oyster'], fdcId: '171978', category: 'aquatic' },
 
-  // ── 蛋奶豆坚果 25 ──
+
   { zh: '鸡蛋', terms: ['egg', 'whole', 'raw', 'fresh'], exclude: ['white', 'yolk'], category: 'egg' },
   { zh: '鸭蛋', terms: ['egg', 'duck'], fdcId: '172189', category: 'egg' },
   { zh: '牛奶', terms: ['milk', 'whole', '3.25%'], category: 'dairy' },
@@ -161,13 +158,13 @@ export const CURATED_USDA: CuratedUsda[] = [
   { zh: '开心果', terms: ['nuts', 'pistachio nuts', 'raw'], category: 'soy_nut' },
   { zh: '榛子', terms: ['nuts', 'hazelnuts'], category: 'soy_nut' },
 
-  // ── 油脂 4 ──
+
   { zh: '大豆油', terms: ['oil', 'soybean', 'salad or cooking'], category: 'fat_oil' },
   { zh: '花生油', terms: ['oil', 'peanut', 'salad or cooking'], category: 'fat_oil' },
   { zh: '橄榄油', terms: ['oil', 'olive', 'salad or cooking'], category: 'fat_oil' },
   ,
 
-  // ── 饮料甜品 8 ──
+
   { zh: '可乐', terms: ['carbonated beverage', 'cola'], category: 'drink_dessert' },
   { zh: '橙汁', terms: ['orange juice', 'raw'], category: 'drink_dessert' },
   { zh: '咖啡（黑）', terms: ['coffee', 'brewed'], category: 'drink_dessert' },
