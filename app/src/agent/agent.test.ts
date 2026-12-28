@@ -8,7 +8,8 @@ import { decideMeal, inferMealType, nutritionDate } from './mealTime';
 import { synthConfidence } from './confidence';
 import { CATEGORY_LABEL, coverageOfItems } from './categories';
 import { processOutbox, retryOutbox } from './outbox';
-import { analyzeDay, proposePlan } from './findings';
+import { libraryRows, sourceLabel } from './store';
+import { analyzeDay, proposePlan, weekCoverage } from './findings';
 import { buildContext, coverageCard, ingest, preRoute, startTurn, transition } from './runtime';
 import { chat, validateChannel, PRESETS, channelFromSettings } from './byok';
 
@@ -401,6 +402,43 @@ describe('v3 种子锚点与校准', () => {
     expect(receipt.ok).toBe(true);
     const items = await db.all('SELECT * FROM meal_items');
     expect(items[0]?.kcal_100).toBe(365);
+    await db.close();
+  });
+});
+
+describe('帧5/帧6 数据源', () => {
+  it('weekCoverage：逐日品类数与有效日判定，缺数据日为 0 且无效', async () => {
+    const db = await fresh();
+    const date = new Date().toISOString().slice(0, 10);
+    await createCustomFood(db, { name: '米饭', category: 'grain_potato', kcal_100: 130, protein_100: 2.7, fat_100: 0.3, carb_100: 28, fiber_100: null, sodium_100: null });
+    await executeTool(db, req({ conversationId: 'c1', messageId: 'm1', args: { items: [
+      { name: '米饭', grams_low: 200, grams_high: 250, categories: ['grain_potato'] },
+      { name: '菠菜', grams_low: 100, grams_high: 150, categories: ['vegetable'] },
+      { name: '鸡蛋', grams_low: 50, grams_high: 60, categories: ['egg'] },
+      { name: '苹果', grams_low: 100, grams_high: 150, categories: ['fruit'] },
+    ], meal_type: 'lunch' } }));
+    const week = await weekCoverage(db, date);
+    expect(week).toHaveLength(7);
+    const today = week[week.length - 1]!;
+    expect(today.date).toBe(date);
+    expect(today.covered).toBe(4);
+    expect(today.valid).toBe(false); // 只有一个餐次，门槛是 2 个
+    expect(week.slice(0, 6).every((p) => p.covered === 0 && !p.valid)).toBe(true);
+    await db.close();
+  });
+
+  it('libraryRows：账本行带来源标签，kcal 由本地快照算，未知显 null 不显 0', async () => {
+    const db = await fresh();
+    await ingest(db, { conversationId: 'c1', clientMsgId: 'm1', role: 'user', kind: 'voice', text: '早上喝了牛奶', online: true });
+    const msg = (await db.all<{ id: string }>('SELECT id FROM messages'))[0]!.id;
+    await executeTool(db, req({ conversationId: 'c1', messageId: msg, args: { items: [
+      { name: '查无此物', grams_low: 100, grams_high: 120, categories: ['other'] },
+    ] } }));
+    const rows = await libraryRows(db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.source).toBe('语音');
+    expect(rows[0]?.kcal).toBeNull();
+    expect(sourceLabel(rows[0]!)).toContain('语音');
     await db.close();
   });
 });

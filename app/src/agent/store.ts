@@ -432,3 +432,38 @@ export async function deleteAllData(
   }
   return before;
 }
+
+export interface LibraryRow {
+  id: string;
+  name: string;
+  date: string;
+  mealType: string;
+  grams: number;
+  kcal: number | null;
+  origin: string;
+  confidence: string;
+  /** 来源：你说的 / 拍照识别 / 语音 */
+  source: string;
+}
+
+/** 存储库账本（帧6）：记录行 + 来源留痕，前端只渲染不算 */
+export async function libraryRows(db: Db, limit = 100): Promise<LibraryRow[]> {
+  return db.all<LibraryRow>(
+    `SELECT mi.id AS id, mi.name_snapshot AS name, mr.local_date AS date, mr.meal_type AS mealType,
+            mi.grams AS grams,
+            CASE WHEN mi.kcal_100 IS NULL THEN NULL ELSE ROUND(mi.kcal_100 * mi.grams / 100) END AS kcal,
+            mi.origin AS origin, mi.confidence AS confidence,
+            CASE m.kind WHEN 'voice' THEN '语音' WHEN 'photo' THEN '拍照识别' ELSE '你说的' END AS source
+       FROM meal_items mi
+       JOIN meal_records mr ON mr.id = mi.record_id
+       LEFT JOIN messages m ON m.id = mr.source_message_id
+      WHERE mr.deleted_at IS NULL
+      ORDER BY mr.created_at DESC, mi.created_at DESC LIMIT ?`,
+    [limit],
+  );
+}
+
+export function sourceLabel(row: { date: string; mealType: string; source?: string }): string {
+  const meal = row.mealType === 'breakfast' ? '早餐' : row.mealType === 'lunch' ? '午餐' : row.mealType === 'dinner' ? '晚餐' : '加餐';
+  return `${row.date.slice(5).replace('-', '月')}日${meal} · ${row.source ?? '你说的'}`;
+}

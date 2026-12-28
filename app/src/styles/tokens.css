@@ -8,8 +8,8 @@
 
   /* 文字 */
   --ink: #18211c;
-  --muted: #5c665f;
-  --faint: rgba(24, 33, 28, 0.28); /* 仅装饰，禁作文字色 */
+  --muted: #68736b;
+  --faint: #9aa39c; /* 时间/日期/占位符（成图口径） */
 
   /* 线与轨道 */
   --line: rgba(24, 33, 28, 0.1);
@@ -17,14 +17,17 @@
   --track: #e7ece8;
 
   /* 绿家族：蛋白=深绿 碳水=中绿 脂肪=浅绿 */
-  --green: #365f47;
+  --green: #31573f;
+  --green2: #64866d;
   --carb: #64866d;
   --fat: #8ca88f;
+  --soft: #eef4ef;
+  --bar-low: #dfe8e1;
 
   /* 状态色（必带文字/形状，不单靠颜色） */
   --gold: #85551f;
   --clay: #9c4f2b;
-  --gold-bg: #fbf4e9;
+  --gold-bg: #faf3e7;
   --green-bg: #eef4ef;
 
   /* 字体 */

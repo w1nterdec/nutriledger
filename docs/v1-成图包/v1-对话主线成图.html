@@ -1,0 +1,192 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nutriledger v1.0.0 · 对话主线</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--ink:#18211c;--muted:#68736b;--faint:#9aa39c;--line:rgba(24,33,28,.09);--green:#31573f;--green2:#64866d;--soft:#eef4ef;--gold:#85551f;--clay:#9c4f2b}
+body{background:#edf0ed;color:var(--ink);font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:44px 36px 56px}
+h1{font-family:"Songti SC","STSong",serif;font-size:30px;font-weight:600;letter-spacing:.02em}
+.sub{color:var(--muted);font-size:14px;margin:8px 0 34px}
+.gallery{display:flex;gap:30px;flex-wrap:wrap}
+figure{width:360px}
+figcaption{font-size:13px;color:var(--muted);margin:14px 4px 0;text-align:center;letter-spacing:.08em}
+/* phone: punch-hole full screen */
+.phone{width:360px;height:760px;background:#fff;border-radius:44px;overflow:hidden;position:relative;
+ box-shadow:0 24px 60px rgba(24,33,28,.16),0 2px 8px rgba(24,33,28,.08),inset 0 0 0 1px rgba(24,33,28,.06);
+ display:flex;flex-direction:column}
+.status{height:44px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:6px 26px 0 30px;font-size:13px;font-weight:600;position:relative}
+.hole{position:absolute;left:50%;top:13px;transform:translateX(-50%);width:17px;height:17px;border-radius:50%;background:#0b0e0c;box-shadow:inset 0 0 3px 2px #1d2a33,0 0 0 2px rgba(0,0,0,.04)}
+.hole::after{content:"";position:absolute;left:5px;top:4px;width:4px;height:4px;border-radius:50%;background:#33506b}
+.sicons{display:flex;gap:7px;align-items:center}.sig{display:flex;gap:2px;align-items:flex-end}.sig b{width:3px;background:var(--ink);border-radius:1px}.batt{width:22px;height:11px;border:1.4px solid rgba(24,33,28,.5);border-radius:3.5px;position:relative}.batt::before{content:"";position:absolute;inset:1.6px;right:6px;background:var(--ink);border-radius:1.5px}.batt::after{content:"";position:absolute;right:-4.5px;top:2.6px;width:2.4px;height:4.6px;background:rgba(24,33,28,.5);border-radius:1px}
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 22px 10px}
+.logo{display:flex;align-items:center;gap:9px}
+.ring{width:26px;height:26px;border-radius:50%;border:3.5px solid var(--green);border-top-color:transparent;transform:rotate(38deg);position:relative}
+.ring::after{content:"";position:absolute;right:-6px;top:-7px;width:9px;height:6px;background:var(--green2);border-radius:0 70% 0 70%;transform:rotate(-24deg)}
+.name{font-family:"Songti SC",serif;font-size:19px;font-weight:600}
+.day{font-size:12px;color:var(--faint)}
+.body{flex:1;overflow:hidden;padding:6px 20px 12px;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:86%;font-size:15px;line-height:1.62}
+.ai{align-self:flex-start}
+.me{align-self:flex-end;background:var(--green);color:#fff;padding:10px 15px;border-radius:20px 20px 6px 20px}
+.time{align-self:center;font-size:11px;color:var(--faint);letter-spacing:.06em}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px 17px;box-shadow:0 8px 24px rgba(24,33,28,.05)}
+.card h3{font-family:"Songti SC",serif;font-size:16px;font-weight:600;margin-bottom:4px}
+.card p{font-size:13.5px;color:var(--muted);line-height:1.6}
+.big{font-size:34px;font-weight:650;letter-spacing:-.02em}
+.big small{font-size:13px;color:var(--muted);font-weight:400}
+.arc{height:7px;border-radius:99px;background:#e7ece8;margin:12px 0 8px;position:relative;overflow:hidden}
+.arc i{position:absolute;inset:0;width:58%;background:linear-gradient(90deg,var(--green2),var(--green));border-radius:99px}
+.arc b{position:absolute;top:0;bottom:0;left:52%;width:18%;background:rgba(49,87,63,.16)}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:13px;padding:8px 13px;border-radius:99px;border:1px solid var(--line);background:#fff}
+.chip.on{background:var(--soft);border-color:rgba(49,87,63,.35);color:var(--green);font-weight:600}
+.tag{font-size:11px;color:var(--gold);background:#faf3e7;padding:2px 7px;border-radius:99px}
+.saved{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--green)}
+.saved::before{content:"✓";width:17px;height:17px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-size:11px;font-weight:700}
+/* composer: the only chrome */
+.composer{flex:none;margin:0 14px 16px;padding:9px 9px 9px 18px;border-radius:30px;display:flex;align-items:center;gap:8px;
+ background:linear-gradient(180deg,rgba(255,255,255,.82),rgba(255,255,255,.55));backdrop-filter:blur(22px) saturate(165%);
+ border:1px solid rgba(24,33,28,.10);box-shadow:0 14px 34px rgba(24,33,28,.13),inset 0 1px 0 #fff}
+.composer .ph{flex:1;color:var(--faint);font-size:15px}
+.ic{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:18px;color:var(--ink);flex:none}
+.ic.send{background:var(--green);color:#fff;font-size:16px}
+.ic.mic{background:var(--soft);color:var(--green)}
+.homebar{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);width:118px;height:4px;border-radius:99px;background:rgba(24,33,28,.28)}
+/* photo */
+.photo{height:238px;border-radius:20px;position:relative;overflow:hidden;
+ background:radial-gradient(64px 46px at 40% 46%,#e8a04c 0 62%,transparent 63%),radial-gradient(50px 38px at 58% 60%,#c9502e 0 60%,transparent 61%),radial-gradient(40px 30px at 54% 38%,#7d9b6a 0 60%,transparent 61%),radial-gradient(54px 40px at 66% 46%,#f6ecd8 0 62%,transparent 63%),radial-gradient(closest-side at 50% 52%,#fdfaf3 0 58%,#efe6d4 59% 66%,transparent 67%),linear-gradient(150deg,#e9dfcd,#dcc7a4)}
+.photo::after{content:"";position:absolute;inset:14px;border:1.5px solid rgba(255,255,255,.75);border-radius:14px}
+.plabel{position:absolute;left:24px;bottom:22px;background:rgba(255,255,255,.88);backdrop-filter:blur(10px);padding:6px 11px;border-radius:99px;font-size:12.5px;font-weight:600;z-index:2}
+.plabel.r{left:auto;right:24px;bottom:auto;top:22px}
+/* voice */
+.voice{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:0 30px;text-align:center}
+.wave{display:flex;gap:5px;align-items:center;height:64px}
+.wave i{width:5px;border-radius:99px;background:var(--green)}
+.transcript{font-family:"Songti SC",serif;font-size:21px;line-height:1.65}
+.orb{width:76px;height:76px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#7fa58a,var(--green) 68%);box-shadow:0 18px 40px rgba(49,87,63,.35),inset 0 2px 6px rgba(255,255,255,.5);display:grid;place-items:center;color:#fff;font-size:26px}
+/* plan / analysis / library */
+.meal{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.meal:last-child{border:0;padding-bottom:2px}
+.meal .t{font-family:"Songti SC",serif;font-weight:600;font-size:14px;width:34px;flex:none;padding-top:2px}
+.meal b{font-size:14.5px;font-weight:600}
+.meal p{font-size:12.5px;color:var(--muted);line-height:1.55}
+.bars{display:flex;align-items:flex-end;gap:10px;height:92px;margin:14px 2px 6px}
+.bars div{flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:11px;color:var(--faint)}
+.bars i{width:100%;border-radius:7px 7px 3px 3px;background:#dfe8e1}
+.bars .hi i{background:var(--green)}
+.bars .mid i{background:var(--green2)}
+.kv{display:flex;gap:10px}
+.kv .card{flex:1;padding:13px 14px}
+.kv .n{font-size:21px;font-weight:650}
+.kv .l{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45}
+.search{display:flex;align-items:center;gap:8px;background:#f4f6f4;border-radius:99px;padding:11px 16px;color:var(--faint);font-size:14px}
+.rec{display:flex;justify-content:space-between;gap:12px;padding:13px 2px;border-bottom:1px solid var(--line)}
+.rec b{font-size:14.5px;font-weight:600}
+.rec p{font-size:12.5px;color:var(--muted);margin-top:2px;line-height:1.5}
+.rec .kcal{font-weight:650;white-space:nowrap}
+.rec .src{font-size:11px;color:var(--faint);text-align:right;margin-top:2px}
+.cats{display:flex;gap:7px;flex-wrap:wrap;margin:11px 0 10px}.cat{font-size:12.5px;padding:6px 11px;border-radius:99px;background:var(--soft);color:var(--green);font-weight:600}.cat.miss{background:#fff;border:1px dashed rgba(24,33,28,.22);color:var(--faint);font-weight:400}.subline{font-size:12.5px;color:var(--faint);border-top:1px solid var(--line);padding-top:9px}
+.note{font-size:12px;color:var(--faint);line-height:1.6}
+</style></head><body>
+<div class="gallery">
+
+<!-- 1 主对话 -->
+<figure><div class="phone">
+ <div class="status"><span>12:04</span><span class="hole"></span><span class="sicons"><i class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:8px"></b><b style="height:10px"></b></i><i class="batt"></i></span></div>
+ <div class="bar"><div class="logo"><span class="ring"></span><span class="name">nutriledger</span></div><span class="day">周一 · 12月28日</span></div>
+ <div class="body">
+  <div class="time">今天 08:12</div>
+  <div class="msg ai">早上好。昨天没吃到水果，今天记得带一个。</div>
+  <div class="msg me">刚吃了热干面，加了个蛋</div>
+  <div class="msg ai">记下了，按早餐算。热干面约 180g、鸡蛋 1 个。</div>
+  <div class="card"><div class="row"><span>今日品类</span><span class="tag">还差蔬菜、水果</span></div>
+   <div class="big">4<small> / 10 类</small></div>
+   <div class="cats"><span class="cat">谷薯</span><span class="cat">蛋</span><span class="cat">油脂</span><span class="cat">其他</span><span class="cat miss">蔬菜</span><span class="cat miss">水果</span><span class="cat miss">奶</span><span class="cat miss">大豆坚果</span></div>
+   <div class="subline">摄入参考：约 620 kcal · 蛋白 24g</div></div>
+  <div class="chips"><span class="chip">午餐吃什么好</span><span class="chip">看看这周</span><span class="chip">帮我排明天</span></div>
+ </div>
+ <div class="composer"><span class="ph">说说你吃了什么…</span><span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/></svg></span><span class="ic mic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ic send">↑</span></div>
+ <span class="homebar"></span></div></figure>
+
+<!-- 2 拍照 -->
+<figure><div class="phone">
+ <div class="status"><span>12:18</span><span class="hole"></span><span class="sicons"><i class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:8px"></b><b style="height:10px"></b></i><i class="batt"></i></span></div>
+ <div class="bar"><div class="logo"><span class="ring"></span><span class="name">nutriledger</span></div><span class="day">12:18</span></div>
+ <div class="body">
+  <div class="photo"><span class="plabel">番茄炒蛋 · 约 200g</span><span class="plabel r">米饭 · 约 180g</span></div>
+  <div class="msg ai">中午这顿记午餐。补上了蔬菜和蛋，今天就差水果和奶了。米饭吃完了吗？</div>
+  <div class="chips"><span class="chip on">吃完了</span><span class="chip">剩三分之一</span><span class="chip">和同学分了</span></div>
+  <div class="card"><h3>这一餐补上 3 类</h3><div class="cats"><span class="cat">谷薯</span><span class="cat">蔬菜</span><span class="cat">蛋</span></div><p>摄入参考：约 590 kcal</p></div>
+ </div>
+ <div class="composer"><span class="ph">不对？直接告诉我…</span><span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/></svg></span><span class="ic mic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ic send">↑</span></div>
+ <span class="homebar"></span></div></figure>
+
+<!-- 3 语音 -->
+<figure><div class="phone">
+ <div class="status"><span>18:42</span><span class="hole"></span><span class="sicons"><i class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:8px"></b><b style="height:10px"></b></i><i class="batt"></i></span></div>
+ <div class="bar"><div class="logo"><span class="ring"></span><span class="name">nutriledger</span></div><span class="day">晚餐</span></div>
+ <div class="voice">
+  <div class="wave"><i style="height:16px"></i><i style="height:34px"></i><i style="height:52px"></i><i style="height:64px"></i><i style="height:44px"></i><i style="height:58px"></i><i style="height:28px"></i><i style="height:40px"></i><i style="height:18px"></i></div>
+  <p class="transcript">「晚上吃了一碗牛肉面，<br>汤没喝，面吃完了」</p>
+  <div class="orb"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+ </div>
+ <div class="composer"><span class="ph">也可以打字…</span><span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/></svg></span><span class="ic send">↑</span></div>
+ <span class="homebar"></span></div></figure>
+
+<!-- 4 排膳 -->
+<figure><div class="phone">
+ <div class="status"><span>21:06</span><span class="hole"></span><span class="sicons"><i class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:8px"></b><b style="height:10px"></b></i><i class="batt"></i></span></div>
+ <div class="bar"><div class="logo"><span class="ring"></span><span class="name">nutriledger</span></div><span class="day">周二</span></div>
+ <div class="body">
+  <div class="msg me">帮我排一下明天的三餐，食堂为主，别太油</div>
+  <div class="msg ai">按这周缺的品类排：补水产、奶和大豆，面条先歇一天。</div>
+  <div class="card">
+   <div class="meal"><span class="t">早</span><div><b>豆浆 + 鸡蛋 + 玉米</b><p>补大豆、蛋、谷薯</p></div></div>
+   <div class="meal"><span class="t">午</span><div><b>清蒸鱼 + 青菜 + 米饭</b><p>补水产、蔬菜</p></div></div>
+   <div class="meal"><span class="t">晚</span><div><b>鸡胸沙拉 + 红薯</b><p>补大豆坚果、蔬菜、谷薯</p></div></div>
+  </div>
+  <div class="chips"><span class="chip on">就这样</span><span class="chip">晚餐换面条</span><span class="chip">预算 40 以内</span></div>
+ </div>
+ <div class="composer"><span class="ph">想改哪一餐…</span><span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/></svg></span><span class="ic mic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ic send">↑</span></div>
+ <span class="homebar"></span></div></figure>
+
+<!-- 5 分析 -->
+<figure><div class="phone">
+ <div class="status"><span>09:30</span><span class="hole"></span><span class="sicons"><i class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:8px"></b><b style="height:10px"></b></i><i class="batt"></i></span></div>
+ <div class="bar"><div class="logo"><span class="ring"></span><span class="name">nutriledger</span></div><span class="day">周一</span></div>
+ <div class="body">
+  <div class="msg me">我这周吃得怎么样</div>
+  <div class="msg ai">种类偏窄。这周面条吃了三次，绿叶菜只出现两天，水果几乎没有。</div>
+  <div class="card"><h3>每日品类数</h3>
+   <div class="bars">
+    <div><i style="height:52px"></i>一</div><div class="mid"><i style="height:64px"></i>二</div>
+    <div class="hi"><i style="height:80px"></i>三</div><div class="hi"><i style="height:76px"></i>四</div>
+    <div class="mid"><i style="height:60px"></i>五</div><div><i style="height:48px"></i>六</div><div><i style="height:44px"></i>日</div>
+   </div><div class="row"><span>有效记录 6 天</span><span>估算占比 34%</span></div></div>
+  <div class="kv">
+   <div class="card"><div class="n">缺口</div><div class="l">水果、奶<br>这周很少出现</div></div>
+   <div class="card"><div class="n">重复</div><div class="l">面条 3 次<br>蛋白多是鸡蛋</div></div>
+  </div>
+  <div class="msg ai">下周只改一件事：每天加一份水果，排膳时我帮你把水产和豆腐轮上。摄入量整体在区间内，不用盯。</div>
+ </div>
+ <div class="composer"><span class="ph">接着问…</span><span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/></svg></span><span class="ic mic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ic send">↑</span></div>
+ <span class="homebar"></span></div></figure>
+
+<!-- 6 存储库 -->
+<figure><div class="phone">
+ <div class="status"><span>09:34</span><span class="hole"></span><span class="sicons"><i class="sig"><b style="height:4px"></b><b style="height:6px"></b><b style="height:8px"></b><b style="height:10px"></b></i><i class="batt"></i></span></div>
+ <div class="bar"><div class="logo"><span class="ring"></span><span class="name">存储库</span></div><span class="day">周一</span></div>
+ <div class="body">
+  <div class="search">⌕&nbsp; 搜吃过的东西，或问我</div>
+  <div>
+   <div class="rec"><div><b>热干面 + 鸡蛋</b><p>今天早餐 · 谷薯、蛋 · 你说的</p></div><div><div class="kcal">约 620</div><div class="src">kcal</div></div></div>
+   <div class="rec"><div><b>番茄炒蛋盖饭</b><p>昨天午餐 · 谷薯、蔬菜、蛋 · 拍照</p></div><div><div class="kcal">约 590</div><div class="src">kcal</div></div></div>
+   <div class="rec"><div><b>牛肉面（汤未喝）</b><p>昨天晚餐 · 谷薯、畜禽肉 · 语音</p></div><div><div class="kcal">约 680</div><div class="src">kcal</div></div></div>
+   <div class="rec"><div><b>明天排膳</b><p>三餐计划 · 补水产、奶、大豆 · 已确认</p></div><div><div class="kcal">约 1,540</div><div class="src">kcal</div></div></div>
+  </div>
+  <div class="chips"><span class="chip">导出备份</span><span class="chip">删除全部</span></div>
+ </div>
+ <div class="composer"><span class="ph">改一条记录…</span><span class="ic"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="7" width="18" height="13" rx="3"/><circle cx="12" cy="13.5" r="3.4"/><path d="M8.5 7l1.4-2.4h4.2L15.5 7"/></svg></span><span class="ic mic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><span class="ic send">↑</span></div>
+ <span class="homebar"></span></div></figure>
+
+</div></body></html>

@@ -1,13 +1,18 @@
 import { getDb } from '../state/app';
 import { useState, useEffect } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import { ingest } from '../agent/runtime';
 import { executeTool, type ToolReceipt } from '../agent/executor';
 import { localParse } from '../agent/localParse';
-import { insertMessage, itemsOnDate } from '../agent/store';
+import { insertMessage, itemsOnDate, libraryRows, sourceLabel, type LibraryRow } from '../agent/store';
 import { CATEGORY_LABEL, coverageOfItems, type Category } from '../agent/categories';
-import { nutritionDate } from '../agent/mealTime';
+import { nutritionDate, MEAL_LABEL } from '../agent/mealTime';
+import { analyzeDay, proposePlan, weekCoverage, DAY_GATE_DEFAULT } from '../agent/findings';
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
+const MAIN_CATEGORIES: readonly Category[] = [
+  'grain_potato', 'vegetable', 'fruit', 'meat_poultry', 'aquatic', 'egg', 'dairy', 'soy_nut', 'fat_oil', 'other',
+];
 
 interface MessageRow {
   id: string;
@@ -23,12 +28,28 @@ interface ReceiptPayload {
   items?: { name: string; grams: number; categories: Category[]; confidence: string }[];
 }
 
+interface WeekPoint {
+  date: string;
+  covered: number;
+  valid: boolean;
+}
+
+interface FindingsResult {
+  valid: boolean;
+  findings: { code: string; title: string; detail: string }[];
+  kcalNote: string | null;
+}
+
 interface Snapshot {
   messages: MessageRow[];
   coverage: ReturnType<typeof coverageOfItems>;
   kcal: number;
   receipt: ToolReceipt | null;
+  week: WeekPoint[];
+  findings: FindingsResult | null;
 }
+
+type View = 'chat' | 'analysis' | 'plan' | 'library';
 
 function dateLabel(): string {
   const d = new Date();
@@ -40,18 +61,10 @@ function timeLabel(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-const MEAL_LABEL: Record<string, string> = { breakfast: '早餐', lunch: '午餐', dinner: '晚餐', snack: '加餐/夜宵' };
-
-async function lastLogReceipt(db: ReturnType<typeof getDb>): Promise<{ summary: string } | null> {
-  const row = (await db.all<{ result_json: string | null; status: string }>(
-    "SELECT result_json, status FROM tool_calls WHERE tool = 'log' ORDER BY created_at DESC LIMIT 1",
-  ))[0];
-  if (!row?.result_json || row.status !== 'ok') return null;
-  try {
-    return JSON.parse(row.result_json) as { summary: string };
-  } catch {
-    return null;
-  }
+function nextDateKey(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 async function load(db: ReturnType<typeof getDb>): Promise<Snapshot> {
@@ -62,6 +75,13 @@ async function load(db: ReturnType<typeof getDb>): Promise<Snapshot> {
   const items = await itemsOnDate(db, today);
   const coverage = coverageOfItems(today, items);
   const kcal = Math.round(items.reduce((sum, i) => sum + (i.kcal_100 === null ? 0 : (i.kcal_100 * i.grams) / 100), 0));
+  const week = await weekCoverage(db, today);
+  let findings: FindingsResult | null = null;
+  try {
+    findings = await analyzeDay(db, today, DAY_GATE_DEFAULT);
+  } catch {
+    findings = null;
+  }
   const row = (await db.all<{ result_json: string | null; status: string }>(
     "SELECT result_json, status FROM tool_calls WHERE tool = 'log' ORDER BY created_at DESC LIMIT 1",
   ))[0];
@@ -78,20 +98,32 @@ async function load(db: ReturnType<typeof getDb>): Promise<Snapshot> {
       receipt = null;
     }
   }
-  return { messages, coverage, kcal, receipt };
+  return { messages, coverage, kcal, receipt, week, findings };
 }
 
 /** 主对话帧：唯一入口。原文先落库，执行器写记录，卡片只渲染回执与本地汇总。 */
 export function Chat() {
-    const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<View>('chat');
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  const [planRows, setPlanRows] = useState<Awaited<ReturnType<typeof proposePlan>> | null>(null);
+  const [library, setLibrary] = useState<LibraryRow[]>([]);
 
   const db = getDb();
 
   useEffect(() => {
     void load(db).then(setSnap);
   }, [db]);
+
+  const refresh = async (): Promise<void> => setSnap(await load(db));
+
+  const pushAssistant = async (text: string): Promise<void> => {
+    await insertMessage(db, {
+      id: crypto.randomUUID(), conversationId: 'main', role: 'assistant', kind: 'text',
+      rawText: text, clientMsgId: crypto.randomUUID(),
+    });
+  };
 
   const send = async (text: string): Promise<void> => {
     const trimmed = text.trim();
@@ -105,7 +137,7 @@ export function Chat() {
       // 无模型时的本地直记（确定性切词 + 本地库匹配）；有模型后由 tool call 接管同一条执行器
       const parsed = await localParse(db, trimmed);
       if (parsed.items.length > 0) {
-        await executeTool(db, {
+        const receipt = await executeTool(db, {
           turnId: crypto.randomUUID(),
           callIndex: 0,
           tool: 'log',
@@ -117,73 +149,75 @@ export function Chat() {
           clientMsgId,
           messageId: ingested.messageId,
         });
-        const receipt = await lastLogReceipt(db);
-        if (receipt?.summary) {
-          await insertMessage(db, {
-            id: crypto.randomUUID(), conversationId: 'main', role: 'assistant', kind: 'text',
-            rawText: receipt.summary, clientMsgId: `reply-${clientMsgId}`,
-          });
+        if (receipt.ok && receipt.code !== 'suspected_duplicate') {
+          await pushAssistant(receipt.summary);
+        } else if (receipt.code === 'suspected_duplicate') {
+          await pushAssistant(receipt.summary);
         }
       }
       setDraft('');
-      setSnap(await load(db));
+      await refresh();
     } finally {
       setBusy(false);
     }
   };
 
-  const coverage = snap?.coverage;
-  const mains = coverage ? (['grain_potato', 'vegetable', 'fruit', 'meat_poultry', 'aquatic', 'egg', 'dairy', 'soy_nut', 'fat_oil', 'other'] as Category[]) : [];
+  const openAnalysis = async (): Promise<void> => {
+    await refresh();
+    setView('analysis');
+  };
+
+  const openPlan = async (): Promise<void> => {
+    setPlanRows(await proposePlan(db, nextDateKey()));
+    setView('plan');
+  };
+
+  const acceptPlan = async (): Promise<void> => {
+    await executeTool(db, {
+      turnId: crypto.randomUUID(), callIndex: 0, tool: 'plan',
+      args: { date: nextDateKey(), accept: true }, conversationId: 'main', clientMsgId: crypto.randomUUID(),
+    });
+    await pushAssistant('排膳已确认，按计划时间提醒。');
+    setView('chat');
+    await refresh();
+  };
+
+  const openLibrary = async (): Promise<void> => {
+    setLibrary(await libraryRows(db, 100));
+    setView('library');
+  };
+
+  let body: ComponentChildren = null;
+  if (view === 'chat') body = <ChatBody snap={snap} />;
+  if (view === 'analysis') body = <AnalysisBody snap={snap} />;
+  if (view === 'plan') body = <PlanBody rows={planRows} onAccept={() => void acceptPlan()} />;
+  if (view === 'library') body = <LibraryBody rows={library} />;
 
   return (
     <div class="chat">
       <header class="chat__bar">
-        <span class="chat__brand">
+        <button type="button" class="chat__brand" onClick={() => void openLibrary()} aria-label="存储库（入口待定）">
           <span class="chat__ring" aria-hidden="true" />
-          nutriledger
-        </span>
-        <span class="chat__date">{dateLabel()}</span>
+          {view === 'library' ? '存储库' : 'nutriledger'}
+        </button>
+        <span class="chat__date">{view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
       </header>
 
-      <div class="chat__stream">
-        {snap && snap.messages.length === 0 ? <p class="chat__hello">想记什么，直接说。</p> : null}
-        {snap?.messages.map((row) => (
-          <div key={row.id} class={`chat__row chat__row--${row.role}`}>
-            {row.role === 'user'
-              ? <div class="chat__bubble">{row.raw_text}</div>
-              : <div class="chat__ai">{row.raw_text}</div>}
-            <div class="chat__time">{timeLabel(row.created_at)}</div>
-          </div>
-        ))}
-        {snap?.receipt && snap.receipt.ok && snap.receipt.payload ? <ReceiptCard receipt={snap.receipt} /> : null}
-        {coverage ? (
-          <section class="card chat__coverage">
-            <div class="chat__coverage-head">
-              <span class="muted">今日品类</span>
-              <span class="tag tag--gold">{missingLabels(coverage)}</span>
-            </div>
-            <div class="chat__big">
-              <span class="chat__big-n">{coverage.covered}</span>
-              <span class="chat__big-t"> / 10 类</span>
-            </div>
-            <div class="chips">
-              {mains.map((c) => (
-                <span key={c} class={`chip ${coverage.coveredList.includes(c) ? 'chip--on' : 'chip--off'}`}>
-                  {CATEGORY_LABEL[c]}
-                </span>
-              ))}
-            </div>
-            <div class="chat__foot">摄入参考：约 {snap?.kcal ?? 0} kcal</div>
-          </section>
-        ) : null}
-      </div>
+      {body}
 
       <div class="chat__chips">
-        {['午餐吃什么好', '看看这周', '帮我排明天'].map((chip) => (
-          <button key={chip} type="button" class="chip" onClick={() => void send(chip)}>
-            {chip}
-          </button>
-        ))}
+        {view === 'chat'
+          ? ['午餐吃什么好', '看看这周', '帮我排明天'].map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                class="chip"
+                onClick={() => (chip === '看看这周' ? void openAnalysis() : chip === '帮我排明天' ? void openPlan() : void send(chip))}
+              >
+                {chip}
+              </button>
+            ))
+          : <button type="button" class="chip" onClick={() => setView('chat')}>返回对话</button>}
       </div>
 
       <form
@@ -196,14 +230,64 @@ export function Chat() {
         <input
           class="composer__input"
           value={draft}
-          placeholder="说说你吃了什么…"
-          aria-label="记一餐"
+          placeholder={placeholderFor(view)}
+          aria-label="对话输入"
           onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
         />
         <button type="submit" class="composer__send" aria-label="发送" disabled={!draft.trim()}>
           ↑
         </button>
       </form>
+    </div>
+  );
+}
+
+function placeholderFor(view: View): string {
+  switch (view) {
+    case 'analysis':
+      return '接着问…';
+    case 'plan':
+      return '想改哪一餐…';
+    case 'library':
+      return '改一条记录…';
+    default:
+      return '说说你吃了什么…';
+  }
+}
+
+function ChatBody({ snap }: { snap: Snapshot | null }) {
+  return (
+    <div class="chat__stream">
+      {snap && snap.messages.length === 0 ? <p class="chat__hello">想记什么，直接说。</p> : null}
+      {snap?.messages.map((row) => (
+        <div key={row.id} class={`chat__row chat__row--${row.role}`}>
+          {row.role === 'user'
+            ? <div class="chat__bubble">{row.raw_text}</div>
+            : <div class="chat__ai">{row.raw_text}</div>}
+          <div class="chat__time">{timeLabel(row.created_at)}</div>
+        </div>
+      ))}
+      {snap?.receipt && snap.receipt.ok && snap.receipt.payload ? <ReceiptCard receipt={snap.receipt} /> : null}
+      {snap?.coverage ? (
+        <section class="card chat__coverage">
+          <div class="chat__coverage-head">
+            <span class="muted">今日品类</span>
+            <span class="tag tag--gold">{missingLabels(snap.coverage)}</span>
+          </div>
+          <div class="chat__big">
+            <span class="chat__big-n">{snap.coverage.covered}</span>
+            <span class="chat__big-t"> / 10 类</span>
+          </div>
+          <div class="chips">
+            {MAIN_CATEGORIES.map((c) => (
+              <span key={c} class={`chip ${snap.coverage?.coveredList.includes(c) ? 'chip--on' : 'chip--off'}`}>
+                {CATEGORY_LABEL[c]}
+              </span>
+            ))}
+          </div>
+          <div class="chat__foot">摄入参考：约 {snap.kcal} kcal</div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -219,12 +303,94 @@ function ReceiptCard({ receipt }: { receipt: ToolReceipt }) {
   if (!payload || !payload.recordId) return null;
   return (
     <section class="card chat__receipt">
-      <div class="chat__receipt-title">记下了，按{MEAL_LABEL[payload.mealType ?? 'snack'] ?? '加餐'}算。</div>
+      <div class="chat__receipt-title">记下了，按{MEAL_LABEL[(payload.mealType ?? 'snack') as keyof typeof MEAL_LABEL] ?? '加餐'}算。</div>
       <ul class="chat__receipt-list">
         {(payload.items ?? []).map((item, index) => (
           <li key={`${item.name}-${index}`}>{item.name} 约 {item.grams}g</li>
         ))}
       </ul>
     </section>
+  );
+}
+
+function AnalysisBody({ snap }: { snap: Snapshot | null }) {
+  const points = snap?.week ?? [];
+  const max = Math.max(1, ...points.map((p) => p.covered));
+  const validDays = points.filter((p) => p.valid).length;
+  const findings = snap?.findings;
+  return (
+    <div class="chat__stream">
+      <div class="msg ai">
+        {findings && findings.findings.length > 0
+          ? findings.findings.map((f) => f.title).join('；')
+          : '记录还不够完整，先不下缺口结论。'}
+      </div>
+      <section class="card analysis">
+        <h3 class="card__title">每日品类数</h3>
+        <div class="bars">
+          {points.map((point) => {
+            const height = Math.round((point.covered / max) * 72);
+            const level = point.covered >= 6 ? 'hi' : point.covered >= 4 ? 'mid' : 'low';
+            return (
+              <div class="bar-col" key={point.date}>
+                <i class={`bar bar--${level}`} style={{ height: `${height}px` }} />
+                <span>{WEEKDAY[new Date(`${point.date}T12:00:00`).getDay()]?.slice(1) ?? ''}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div class="analysis__foot">
+          <span>有效记录 {validDays} 天</span>
+          <span>估算占比 —</span>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function PlanBody({ rows, onAccept }: { rows: Awaited<ReturnType<typeof proposePlan>> | null; onAccept: () => void }) {
+  return (
+    <div class="chat__stream">
+      <div class="msg ai">按这周缺的品类排：{rows?.length ? '补上缺口，换着吃。' : '库里的品类够全，随便吃。'}</div>
+      <section class="card plan">
+        {(rows ?? []).map((row) => (
+          <div class="plan__row" key={`${row.category}-${row.dish}`}>
+            <span class="plan__meal">{CATEGORY_LABEL[row.category]}</span>
+            <span class="plan__dish">
+              {row.dish}
+              <small>{row.reason}</small>
+            </span>
+          </div>
+        ))}
+      </section>
+      <div class="chat__chips">
+        <button type="button" class="chip chip--on" onClick={onAccept}>就这样</button>
+      </div>
+    </div>
+  );
+}
+
+function LibraryBody({ rows }: { rows: LibraryRow[] }) {
+  return (
+    <div class="chat__stream">
+      <div class="libsearch">
+        <input class="libsearch__input" placeholder="⌕ 搜吃过的东西，或问我" aria-label="搜索记录" />
+      </div>
+      <div class="liblist">
+        {rows.length === 0 ? <p class="muted" style={{ padding: '12px 2px' }}>还没有记录。</p> : null}
+        {rows.map((row) => (
+          <div class="rec" key={row.id}>
+            <span class="rec__main">
+              <b>{row.name}</b>
+              <small>{sourceLabel(row)} · 约 {row.grams}g</small>
+            </span>
+            <span class="rec__kcal">
+              <b>{row.kcal === null ? '—' : row.kcal}</b>
+              <small>kcal</small>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

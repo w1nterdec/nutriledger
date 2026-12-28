@@ -136,3 +136,30 @@ export async function proposePlan(db: Db, date: string, focus: Category[] = []):
 export function allCategories(): Category[] {
   return [...CATEGORIES];
 }
+
+export interface DayCoveragePoint {
+  date: string;
+  /** 除「其他」外的实际品类数 */
+  covered: number;
+  valid: boolean;
+}
+
+/** 最近 N 天逐日品类覆盖与有效日判定（帧5 柱图数据源，只算不下结论） */
+export async function weekCoverage(db: Db, end: string, days = 7): Promise<DayCoveragePoint[]> {
+  const out: DayCoveragePoint[] = [];
+  const cursor = new Date(`${end}T00:00:00`);
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const d = new Date(cursor.getTime());
+    d.setDate(d.getDate() - i);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const items = await itemsOnDate(db, key);
+    const records = await recordsOnDate(db, key);
+    const coverage = coverageOfItems(key, items);
+    out.push({
+      date: key,
+      covered: coverage.coveredList.filter((c) => c !== 'other').length,
+      valid: isValidDay(records, coverage.coveredList),
+    });
+  }
+  return out;
+}
