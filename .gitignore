@@ -34,6 +34,9 @@ qa-report.json
 regression-images/
 fixtures/photos/
 
+# v1：150 条隐形校准锚随仓（全部可再分发来源 + 逐条出处，见 docs/v1-成片.md）
+!app/seed/seed.json
+
 # env / secrets
 .env
 .env.*

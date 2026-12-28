@@ -1,13 +1,15 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 
-
-const source = process.env.SEED_JSON ?? '';
+const here = dirname(fileURLToPath(import.meta.url));
+// 仓内自带：150 条隐形校准锚（可再分发来源 + 逐条出处），verify/CI 只读它
+const bundled = resolve(here, '../seed/seed.json');
+const source = process.env.SEED_JSON ?? bundled;
 const target = 'public/seed.json';
 
 mkdirSync('public', { recursive: true });
-
-const requireSeed = process.argv.includes('--require-seed');
 
 if (source && existsSync(source)) {
   const text = readFileSync(source, 'utf8');
@@ -18,16 +20,11 @@ if (source && existsSync(source)) {
     : (parsed.rows ?? parsed.foods ?? []);
   const version = createHash('sha256').update(text).digest('hex').slice(0, 16);
   writeFileSync(target, JSON.stringify({ version, rows }), 'utf8');
-  console.log(`[embed-seed] 注入 ${rows.length} 条，version=${version} → ${target}`);
+  console.log(`[embed-seed] 注入 ${rows.length} 条，version=${version} ← ${source}`);
 } else {
-  if (requireSeed) {
-    console.error('[embed-seed] 发布构建必须有 SEED_JSON（仓外种子文件），否则拒绝打包');
-    process.exit(1);
-  }
-  console.error('[embed-seed] 警告：没有 SEED_JSON，本包带 0 条种子食物，只能用自建食物');
-  writeFileSync(target, JSON.stringify({ version: 'empty', rows: [] }), 'utf8');
+  console.error(`[embed-seed] 找不到种子文件：${source}`);
+  process.exit(1);
 }
-
 
 if (process.argv.includes('--dist')) {
   copyFileSync(target, 'dist/seed.json');

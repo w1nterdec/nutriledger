@@ -24,16 +24,11 @@ jobs:
       - name: verify (typecheck + test + build + 生产包断言)
         working-directory: app
         run: pnpm verify
-      - name: 发布构建必须带种子（缺 SEED_JSON 应失败）
+      - name: 种子完整性校验（仓内 150 条）
         working-directory: app
-        run: |
-          if pnpm build:release; then
-            echo "错误：没有 SEED_JSON 也构建成功了"
-            exit 1
-          fi
-          echo "OK：缺种子时拒绝打包"
+        run: node scripts/check-seed.mjs
       - name: 正向对照：带种子能构建
         working-directory: app
         run: |
-          SEED_JSON=tests/fixtures/seed-mini.json pnpm build:release
+          pnpm build:release
           test -s dist/seed.json && echo "OK：种子已进 dist"

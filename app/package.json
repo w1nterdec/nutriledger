@@ -11,7 +11,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "verify": "tsc --noEmit && vitest run && node scripts/embed-seed.mjs && vite build && node scripts/embed-seed.mjs --dist && node scripts/assert-prod.mjs",
+    "verify": "tsc --noEmit && vitest run && node scripts/check-seed.mjs && node scripts/embed-seed.mjs && vite build && node scripts/embed-seed.mjs --dist && node scripts/assert-prod.mjs",
     "build": "node scripts/embed-seed.mjs && vite build && node scripts/embed-seed.mjs --dist",
     "preview": "vite preview --port 4173",
     "cap:sync": "tsc --noEmit && vite build && cap sync android",
