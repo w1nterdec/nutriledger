@@ -316,3 +316,98 @@ export async function updateOutbox(db: Db, id: string, patch: { status?: string;
   params.push(now(), id);
   await db.run(`UPDATE outbox SET ${sets.join(', ')} WHERE id = ?`, params);
 }
+
+/** 用量记账（P1-2）：每次模型调用落库，成功失败中断都记 */
+export async function recordUsage(db: Db, row: {
+  id: string;
+  at?: string;
+  provider: string;
+  model: string;
+  promptTokens?: number | null;
+  completionTokens?: number | null;
+  hasImage?: boolean;
+  turnId?: string | null;
+  clientMsgId?: string | null;
+  status: 'ok' | 'failed' | 'interrupted';
+  estimated?: boolean;
+}): Promise<void> {
+  await db.run(
+    `INSERT INTO model_usage (id, at, provider, model, prompt_tokens, completion_tokens, has_image, turn_id, client_msg_id, status, estimated)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      row.id, row.at ?? now(), row.provider, row.model, row.promptTokens ?? null, row.completionTokens ?? null,
+      row.hasImage ? 1 : 0, row.turnId ?? null, row.clientMsgId ?? null, row.status, row.estimated ? 1 : 0,
+    ],
+  );
+}
+
+export interface UsageSummary {
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  images: number;
+  failed: number;
+  byDay: Record<string, { calls: number; promptTokens: number; completionTokens: number }>;
+}
+
+export async function usageSummary(db: Db): Promise<UsageSummary> {
+  const rows = await db.all<{ at: string; prompt_tokens: number | null; completion_tokens: number | null; has_image: number; status: string }>(
+    'SELECT at, prompt_tokens, completion_tokens, has_image, status FROM model_usage ORDER BY at',
+  );
+  const byDay: UsageSummary['byDay'] = {};
+  let promptTokens = 0;
+  let completionTokens = 0;
+  let images = 0;
+  let failed = 0;
+  for (const row of rows) {
+    const day = row.at.slice(0, 10);
+    const bucket = byDay[day] ?? { calls: 0, promptTokens: 0, completionTokens: 0 };
+    bucket.calls += 1;
+    bucket.promptTokens += row.prompt_tokens ?? 0;
+    bucket.completionTokens += row.completion_tokens ?? 0;
+    byDay[day] = bucket;
+    promptTokens += row.prompt_tokens ?? 0;
+    completionTokens += row.completion_tokens ?? 0;
+    if (row.has_image) images += 1;
+    if (row.status !== 'ok') failed += 1;
+  }
+  return { calls: rows.length, promptTokens, completionTokens, images, failed, byDay };
+}
+
+/**
+ * 删除全部（S9）：两重确认缺一不可——
+ * 第一重 confirmPhrase 必须逐字等于 DELETE_ALL，第二重 credentialsConfirmed 决定是否连带凭据。
+ */
+export async function deleteAllData(
+  db: Db,
+  options: { confirmPhrase: string; credentialsConfirmed: boolean },
+): Promise<{ records: number; items: number; attachments: number; plans: number; memory: number; usage: number; outbox: number; settingsCleared: number }> {
+  if (options.confirmPhrase !== 'DELETE_ALL') {
+    throw new Error('第一重确认未通过：需要逐字输入 DELETE_ALL');
+  }
+  const count = async (table: string): Promise<number> => {
+    const rows = await db.all<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`);
+    return rows[0]?.n ?? 0;
+  };
+  const before = {
+    records: await count('meal_records'),
+    items: await count('meal_items'),
+    attachments: await count('attachments'),
+    plans: await count('meal_plans'),
+    memory: await count('memory_facts'),
+    usage: await count('model_usage'),
+    outbox: await count('outbox'),
+    settingsCleared: await count('settings'),
+  };
+  // 原话随消息走修订链，不物理删；这里只清记录与分析产物
+  await db.run('DELETE FROM meal_items');
+  await db.run('DELETE FROM meal_records');
+  await db.run('DELETE FROM meal_plans');
+  await db.run('DELETE FROM memory_facts');
+  await db.run('DELETE FROM model_usage');
+  await db.run('DELETE FROM outbox');
+  if (options.credentialsConfirmed) {
+    await db.run("DELETE FROM settings WHERE key LIKE 'ai.%'");
+  }
+  return before;
+}

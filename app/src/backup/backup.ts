@@ -47,6 +47,7 @@ const TABLES = [
   'memory_facts',
   'meal_plans',
   'outbox',
+  'model_usage',
   'audit_log',
 ] as const;
 
@@ -162,6 +163,7 @@ export const ALLOWED_COLUMNS: Record<string, readonly string[]> = {
   meal_plans: ['id', 'local_date', 'status', 'payload_json', 'created_at', 'updated_at'],
   outbox: ['id', 'client_msg_id', 'conversation_id', 'payload_json', 'status', 'attempts', 'next_attempt_at', 'last_error', 'created_at', 'updated_at'],
   audit_log: ['id', 'actor', 'action', 'target_table', 'target_id', 'before_json', 'after_json', 'idempotency_key', 'created_at'],
+  model_usage: ['id', 'at', 'provider', 'model', 'prompt_tokens', 'completion_tokens', 'has_image', 'turn_id', 'client_msg_id', 'status', 'estimated'],
 };
 
 export async function dumpTables(

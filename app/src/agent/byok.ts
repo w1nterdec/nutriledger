@@ -1,4 +1,6 @@
+import type { Db } from '../db/port';
 import { checkEndpoint, isPrivateHost } from '../ai/openaiCompat';
+import { recordUsage } from './store';
 import { consentValid, type AiSettings } from '../ai/config';
 import { createKeyStore } from '../ai/keyStore';
 
@@ -162,4 +164,33 @@ export async function channelFromSettings(settings: AiSettings): Promise<{ endpo
   const key = await createKeyStore().read();
   if (!key) return null;
   return { endpoint: settings.endpoint, model: settings.model, apiKey: key };
+}
+
+/**
+ * 调用 + 记账：成功/失败/中断都落一行（P1-2）。
+ * 无 usage 字段时本地粗估并标记 estimated，不冒充精确。
+ */
+export async function chatWithLedger(
+  db: Db,
+  options: ChatOptions & { provider?: string; turnId?: string | null; clientMsgId?: string | null },
+): Promise<ChatResult> {
+  const result = await chat(options);
+  try {
+    const rough = Math.ceil((options.messages.reduce((sum, m) => sum + m.content.length, 0) / 3.5));
+    await recordUsage(db, {
+      id: crypto.randomUUID(),
+      provider: options.provider ?? 'custom',
+      model: options.model,
+      promptTokens: result.promptTokens ?? rough,
+      completionTokens: result.completionTokens ?? Math.max(1, Math.round(rough / 4)),
+      hasImage: Boolean(options.imageDataUrl),
+      turnId: options.turnId ?? null,
+      clientMsgId: options.clientMsgId ?? null,
+      status: result.ok ? 'ok' : 'failed',
+      estimated: result.promptTokens === null,
+    });
+  } catch {
+    // 记账失败不阻断对话（留本地日志由调用方决定）
+  }
+  return result;
 }

@@ -43,7 +43,7 @@ describe('幂等三层（风暴测试，以最终库状态断言）', () => {
 
   it('第二层：同一 turn 的 tool call 序列重放两遍，记录数不变', async () => {
     const db = await fresh();
-    const first = [await executeTool(db, base({ callIndex: 0 })), await executeTool(db, base({ callIndex: 1, args: { items: [{ name: '鸡蛋', grams_low: 50, grams_high: 60, categories: ['egg'] }], meal_type: 'lunch' } }))];
+    [await executeTool(db, base({ callIndex: 0 })), await executeTool(db, base({ callIndex: 1, args: { items: [{ name: '鸡蛋', grams_low: 50, grams_high: 60, categories: ['egg'] }], meal_type: 'lunch' } }))];
     const countAfterFirst = (await db.all('SELECT * FROM meal_items')).length;
     const replay = [await executeTool(db, base({ callIndex: 0 })), await executeTool(db, base({ callIndex: 1, args: { items: [{ name: '鸡蛋', grams_low: 50, grams_high: 60, categories: ['egg'] }], meal_type: 'lunch' } }))];
     expect(replay.map((r) => r.code)).toEqual(['duplicate', 'duplicate']);

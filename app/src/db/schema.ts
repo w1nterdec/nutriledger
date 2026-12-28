@@ -482,6 +482,35 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_client ON outbox (conversation_id, client_msg_id);
 
+CREATE TABLE IF NOT EXISTS model_usage (
+  id               TEXT PRIMARY KEY,
+  at               TEXT NOT NULL,
+  provider         TEXT NOT NULL,
+  model            TEXT NOT NULL,
+  prompt_tokens    INTEGER,
+  completion_tokens INTEGER,
+  has_image        INTEGER NOT NULL DEFAULT 0 CHECK (has_image IN (0, 1)),
+  turn_id          TEXT,
+  client_msg_id    TEXT,
+  status           TEXT NOT NULL CHECK (status IN ('ok', 'failed', 'interrupted')),
+  estimated        INTEGER NOT NULL DEFAULT 0 CHECK (estimated IN (0, 1))
+);
+CREATE INDEX IF NOT EXISTS idx_model_usage_at ON model_usage (at);
+
+-- 原话只读：任何路径（含 AI tool call、导入）改不动已落库的用户原话
+CREATE TRIGGER IF NOT EXISTS trg_messages_raw_readonly
+BEFORE UPDATE OF raw_text ON messages
+WHEN old.raw_text IS NOT new.raw_text
+BEGIN
+  SELECT RAISE(ABORT, 'messages.raw_text 只读：原话不可修改');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_messages_no_delete
+BEFORE DELETE ON messages
+BEGIN
+  SELECT RAISE(ABORT, 'messages 不可物理删除：走修订链');
+END;
+
 CREATE TABLE IF NOT EXISTS audit_log (
   id              TEXT PRIMARY KEY,
   actor           TEXT NOT NULL CHECK (actor IN ('user', 'agent', 'system')),
@@ -521,5 +550,6 @@ export const EXPECTED_TABLES = [
   'memory_facts',
   'meal_plans',
   'outbox',
+  'model_usage',
   'audit_log',
 ] as const;
