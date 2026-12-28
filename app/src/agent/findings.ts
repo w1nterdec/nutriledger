@@ -11,29 +11,57 @@ export interface Finding {
   detail: string;
 }
 
-/** 有效日：≥2 顿正餐且热量 > 目标下限 60%（与 v0.x 分析口径一致） */
-export function isValidDay(items: { grams: number; kcal_100: number | null }[], records: { meal_type: string }[], kcalLow = 1940): boolean {
-  const mains = records.filter((r) => r.meal_type === 'breakfast' || r.meal_type === 'lunch' || r.meal_type === 'dinner').length;
-  if (mains < 2) return false;
-  const kcal = items.reduce((sum, i) => sum + (i.kcal_100 === null ? 0 : (i.kcal_100 * i.grams) / 100), 0);
-  return kcal > kcalLow * 0.6;
+/**
+ * 有效日门控（品类口径）：不同餐次 ≥ minMeals，且除「其他」外的实际品类 ≥ minCategories。
+ * 旧的热量 60% 门槛已废除；热量只作粗校验标注，不判无效。
+ */
+export const DAY_GATE_DEFAULT = { minMeals: 2, minCategories: 4 } as const;
+
+export interface DayGate {
+  minMeals: number;
+  minCategories: number;
+}
+
+/** 门限上下限：防调 0 或调到不可能 */
+export function clampGate(gate: DayGate): DayGate {
+  return {
+    minMeals: Math.min(Math.max(Math.round(gate.minMeals), 1), 4),
+    minCategories: Math.min(Math.max(Math.round(gate.minCategories), 1), 10),
+  };
+}
+
+export function isValidDay(
+  records: { meal_type: string }[],
+  coveredList: readonly Category[],
+  gate: DayGate = DAY_GATE_DEFAULT,
+): boolean {
+  const g = clampGate(gate);
+  const meals = new Set(records.map((r) => r.meal_type));
+  const mains = coveredList.filter((c) => c !== 'other').length;
+  return meals.size >= g.minMeals && mains >= g.minCategories;
 }
 
 /** 先说种类缺口与重复，再说蛋白/主食轮换；热量只粗校验 */
-export async function analyzeDay(db: Db, date: string, kcalLow = 1940): Promise<{ valid: boolean; coverage: ReturnType<typeof coverageOfItems>; findings: Finding[] }> {
+export async function analyzeDay(
+  db: Db,
+  date: string,
+  gate: DayGate = DAY_GATE_DEFAULT,
+): Promise<{ valid: boolean; coverage: ReturnType<typeof coverageOfItems>; findings: Finding[]; kcalNote: string | null }> {
   const items = await itemsOnDate(db, date);
   const records = await recordsOnDate(db, date);
   const coverage = coverageOfItems(date, items);
   const findings: Finding[] = [];
+  const kcal = items.reduce((sum, i) => sum + (i.kcal_100 === null ? 0 : (i.kcal_100 * i.grams) / 100), 0);
+  const kcalNote = kcal > 0 && kcal < 300 ? '热量偏低，可能漏记' : null;
 
-  if (!isValidDay(items, records, kcalLow)) {
+  if (!isValidDay(records, coverage.coveredList, gate)) {
     findings.push({
       code: 'low_coverage',
       severity: 'info',
-      title: '今天记的还不够判断',
-      detail: '至少两顿正餐且热量过线才谈得上规律，先记。',
+      title: '记录还不够完整，先不下缺口结论',
+      detail: `目前 ${new Set(records.map((r) => r.meal_type)).size} 个餐次、${coverage.coveredList.filter((c) => c !== 'other').length} 类（不含「其他」）`,
     });
-    return { valid: false, coverage, findings };
+    return { valid: false, coverage, findings, kcalNote };
   }
 
   const missing = MAIN_CATEGORIES.filter((c) => !coverage.coveredList.includes(c));
@@ -57,7 +85,7 @@ export async function analyzeDay(db: Db, date: string, kcalLow = 1940): Promise<
     findings.push({ code: 'staple_rotation', severity: 'info', title: '没记主食', detail: '谷薯是能量主体，别长期空着' });
   }
 
-  return { valid: true, coverage, findings };
+  return { valid: true, coverage, findings, kcalNote };
 }
 
 export interface PlanSuggestion {

@@ -25,6 +25,8 @@ export interface ToolRequest {
   tool: ToolName;
   args: unknown;
   conversationId: string;
+  /** 第一层幂等键：用户消息创建瞬间生成，重试/outbox 补发必须复用 */
+  clientMsgId?: string | null;
   messageId?: string | null;
   /** must_confirm 类工具必须显式带上 */
   confirm?: boolean;
@@ -52,6 +54,8 @@ interface HandlerCtx {
   db: Db;
   conversationId: string;
   messageId: string | null;
+  /** 用户原话（打字/语音转文字），只读，写库仅作来源留痕 */
+  sourceText: string;
   /** 幂等键，审计行复用同一个键 */
   key: string;
 }
@@ -125,6 +129,7 @@ async function runTool(tool: ToolName, ctx: HandlerCtx, args: never): Promise<{ 
       confidence: 'medium',
       basis: 'estimated',
       note: a.note ?? null,
+      sourceText: ctx.sourceText,
     });
     const written: unknown[] = [];
     for (const item of a.items) {
@@ -251,6 +256,95 @@ async function existingMessageId(db: Db, id: string | null): Promise<string | nu
   return rows[0]?.id ?? null;
 }
 
+async function sourceTextOf(db: Db, messageId: string | null): Promise<string> {
+  if (!messageId) return '';
+  const rows = await db.all<{ raw_text: string }>('SELECT raw_text FROM messages WHERE id = ?', [messageId]);
+  return rows[0]?.raw_text ?? '';
+}
+
+const normText = (value: string): string => value.replace(/[\s\p{P}]+/gu, '').toLowerCase();
+
+/** 第一层：同 client_msg_id 的同工具同参数调用 */
+async function findDupByClientMsg(
+  db: Db,
+  request: ToolRequest,
+): Promise<{ status: string; resultJson: string | null } | null> {
+  if (!request.clientMsgId || !request.messageId) return null;
+  const rows = await db.all<{ status: string; result_json: string | null }>(
+    `SELECT tc.status, tc.result_json AS resultJson
+       FROM messages m
+       JOIN agent_turns t ON t.message_id = m.id
+       JOIN tool_calls tc ON tc.turn_id = t.id
+      WHERE m.client_msg_id = ? AND m.conversation_id = ? AND tc.tool = ?
+        AND tc.args_json = ?
+      ORDER BY tc.created_at DESC LIMIT 1`,
+    [request.clientMsgId, request.conversationId, request.tool, JSON.stringify(request.args)],
+  );
+  const hit = rows[0];
+  return hit ? { status: hit.status, resultJson: hit.result_json } : null;
+}
+
+/**
+ * 第三层：语义防重。返回疑似重复时执行器不落库，交对话确认。
+ * 判定窗口与相似规则集中在常量里，便于测试与调参。
+ */
+const DEDUP_WINDOW_DAYS = 7;
+const MIN_OVERLAP_CHARS = 4;
+
+async function detectSuspectedDuplicate(
+  db: Db,
+  args: { items: { name: string; grams_low: number; grams_high: number; grams?: number; categories: string[] }[]; meal_type?: string; note?: string },
+  sourceText: string,
+): Promise<{ summary: string; payload: Record<string, unknown> } | null> {
+  const explicit = args.meal_type as 'breakfast' | 'lunch' | 'dinner' | 'snack' | undefined;
+  const decision = decideMeal(args.note ?? args.items[0]?.name ?? '', explicit ?? null);
+  const since = new Date(`${decision.localDate}T00:00:00`);
+  since.setDate(since.getDate() - DEDUP_WINDOW_DAYS);
+  const rows = await db.all<{
+    id: string; local_date: string; meal_type: string; source_text: string | null;
+  }>(
+    `SELECT id, local_date, meal_type, source_text FROM meal_records
+      WHERE local_date >= ? AND meal_type = ? AND deleted_at IS NULL
+      ORDER BY created_at DESC LIMIT 20`,
+    [since.toISOString().slice(0, 10), decision.mealType],
+  );
+
+  const incoming = normText(sourceText || args.note || args.items.map((i) => i.name).join(''));
+  const grams = args.items.map((i) => Math.round(i.grams ?? (i.grams_low + i.grams_high) / 2));
+  const categories = new Set(args.items.flatMap((i) => i.categories));
+
+  for (const row of rows) {
+    const other = normText(row.source_text ?? '');
+    const similar =
+      incoming.length >= MIN_OVERLAP_CHARS &&
+      ((incoming.includes(other) || other.includes(incoming)) ||
+        (other.length > 0 && incoming.length > 0 && incoming === other));
+    if (!similar) continue;
+    const items = await db.all<{ grams: number; categories: string }>(
+      'SELECT grams, categories FROM meal_items WHERE record_id = ?',
+      [row.id],
+    );
+    // 容差 ±5%（点值取整与表述差异），不是精确到 1g
+    const gramsHit = items.some((item) => grams.some((g) => Math.abs(item.grams - g) <= Math.max(1, g * 0.05)));
+    const catsHit = items.some((item) => {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(item.categories);
+      } catch {
+        parsed = [];
+      }
+      return Array.isArray(parsed) && (parsed as string[]).some((c) => categories.has(c));
+    });
+    if (gramsHit && catsHit) {
+      return {
+        summary: `${row.local_date} 已记过「${row.meal_type}」且原话相近`,
+        payload: { existingRecordId: row.id, localDate: row.local_date, mealType: row.meal_type },
+      };
+    }
+  }
+  return null;
+}
+
 async function existingConversationId(db: Db, id: string): Promise<string | null> {
   const rows = await db.all<{ id: string }>('SELECT id FROM conversations WHERE id = ?', [id]);
   return rows[0]?.id ?? null;
@@ -291,6 +385,23 @@ export async function executeTool(db: Db, request: ToolRequest): Promise<ToolRec
     };
   }
 
+  // 第一层幂等：同一 client_msg_id + 同工具 + 同参数 → 直接复用首次结果
+  if (request.clientMsgId) {
+    const dup = await findDupByClientMsg(db, request);
+    if (dup) {
+      return {
+        ok: dup.status === 'ok',
+        status: (dup.status as ToolReceipt['status']) ?? 'failed',
+        tool: request.tool,
+        code: 'duplicate_client_msg',
+        summary: '这条消息已经处理过，直接复用首次结果',
+        payload: dup.resultJson ? JSON.parse(dup.resultJson) : undefined,
+        idempotencyKey: key,
+        needsConfirm: false,
+      };
+    }
+  }
+
   const gate = permissionGate(def.permission, Boolean(request.confirm));
   if (gate.code === 'permission') {
     return {
@@ -307,7 +418,24 @@ export async function executeTool(db: Db, request: ToolRequest): Promise<ToolRec
   const messageId = await existingMessageId(db, request.messageId ?? null);
   await ensureTurn(db, { id: request.turnId, conversationId: request.conversationId, messageId });
   const conversationId = await existingConversationId(db, request.conversationId);
-  const ctx: HandlerCtx = { db, conversationId: conversationId ?? '', messageId, key };
+  const ctx: HandlerCtx = { db, conversationId: conversationId ?? '', messageId, key, sourceText: await sourceTextOf(db, messageId) };
+
+  // 第三层语义防重：同营养日 + 同餐次 + 原话相同/高度相似 + 克数品类重合 → 转询问
+  if (request.tool === 'log' && gate.allow) {
+    const suspect = await detectSuspectedDuplicate(db, parsed.data as never, ctx.sourceText);
+    if (suspect) {
+      return {
+        ok: true,
+        status: 'ok',
+        tool: 'log',
+        code: 'suspected_duplicate',
+        summary: `疑似重复：${suspect.summary}（是同一顿吗？）`,
+        payload: suspect.payload,
+        idempotencyKey: key,
+        needsConfirm: true,
+      };
+    }
+  }
 
   if (!gate.allow) {
     const dry = await dryRun(request.tool, ctx, parsed.data as never);

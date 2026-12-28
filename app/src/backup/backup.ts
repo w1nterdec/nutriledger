@@ -155,7 +155,7 @@ export const ALLOWED_COLUMNS: Record<string, readonly string[]> = {
   attachments: ['id', 'message_id', 'kind', 'path', 'bytes', 'mime', 'exif_stripped', 'created_at'],
   agent_turns: ['id', 'conversation_id', 'message_id', 'input_kinds', 'model', 'prompt_tokens', 'completion_tokens', 'latency_ms', 'created_at'],
   tool_calls: ['id', 'turn_id', 'call_index', 'tool', 'args_json', 'status', 'result_json', 'error_code', 'idempotency_key', 'created_at'],
-  meal_records: ['id', 'local_date', 'meal_type', 'source_message_id', 'source_conversation_id', 'confidence', 'basis', 'note', 'created_at', 'updated_at', 'deleted_at'],
+  meal_records: ['id', 'local_date', 'meal_type', 'source_message_id', 'source_conversation_id', 'confidence', 'basis', 'source_text', 'note', 'created_at', 'updated_at', 'deleted_at'],
   meal_items: ['id', 'record_id', 'food_id', 'name_snapshot', 'grams', 'categories', 'kcal_100', 'protein_100', 'fat_100', 'carb_100', 'fiber_100', 'sodium_100', 'confidence', 'origin', 'created_at'],
   dish_calibrations: ['id', 'name_norm', 'category', 'kcal_100', 'protein_100', 'fat_100', 'carb_100', 'hits', 'corrected_at'],
   memory_facts: ['id', 'kind', 'subject', 'predicate', 'value', 'source_message_id', 'confidence', 'created_at', 'revoked_at'],

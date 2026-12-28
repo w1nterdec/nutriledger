@@ -147,13 +147,14 @@ export async function recordMeal(db: Db, row: {
   sourceConversationId?: string | null;
   confidence: 'high' | 'medium' | 'low';
   basis: 'exact' | 'estimated';
+  sourceText?: string | null;
   note?: string | null;
 }): Promise<void> {
   await db.run(
     `INSERT OR IGNORE INTO meal_records
-       (id, local_date, meal_type, source_message_id, source_conversation_id, confidence, basis, note, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [row.id, row.localDate, row.mealType, row.sourceMessageId ?? null, row.sourceConversationId ?? null, row.confidence, row.basis, row.note ?? null, now(), now()],
+       (id, local_date, meal_type, source_message_id, source_conversation_id, confidence, basis, source_text, note, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.localDate, row.mealType, row.sourceMessageId ?? null, row.sourceConversationId ?? null, row.confidence, row.basis, row.sourceText ?? null, row.note ?? null, now(), now()],
   );
 }
 

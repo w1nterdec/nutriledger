@@ -408,6 +408,7 @@ CREATE TABLE IF NOT EXISTS meal_records (
   source_conversation_id TEXT REFERENCES conversations (id) ON DELETE SET NULL,
   confidence            TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low')),
   basis                 TEXT NOT NULL DEFAULT 'exact' CHECK (basis IN ('exact', 'estimated')),
+  source_text           TEXT,
   note                  TEXT,
   created_at            TEXT NOT NULL,
   updated_at            TEXT NOT NULL,

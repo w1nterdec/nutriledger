@@ -327,15 +327,48 @@ describe('S8 分析与排膳', () => {
     await db.close();
   });
 
+  it('门控：只一餐判无效；靠「其他」凑数不算', async () => {
+    const db = await fresh();
+    const date = new Date().toISOString().slice(0, 10);
+    await createCustomFood(db, { name: '零食', category: 'other', kcal_100: 200, protein_100: 2, fat_100: 10, carb_100: 25, fiber_100: null, sodium_100: null });
+    await executeTool(db, req({ conversationId: 'c1', messageId: 'm1', args: { items: [
+      { name: '零食', grams_low: 100, grams_high: 150, categories: ['other'] },
+      { name: '零食', grams_low: 100, grams_high: 150, categories: ['other'] },
+      { name: '零食', grams_low: 100, grams_high: 150, categories: ['other'] },
+      { name: '零食', grams_low: 100, grams_high: 150, categories: ['other'] },
+    ], meal_type: 'lunch' } }));
+    const only = await analyzeDay(db, date);
+    expect(only.valid).toBe(false);
+
+    await executeTool(db, req({ conversationId: 'c1', messageId: 'm2', args: { items: [
+      { name: '零食', grams_low: 100, grams_high: 150, categories: ['other'] },
+      { name: '零食', grams_low: 100, grams_high: 150, categories: ['other'] },
+    ], meal_type: 'dinner' }, callIndex: 1 }));
+    const padded = await analyzeDay(db, date);
+    expect(padded.valid).toBe(false); // 全靠「其他」凑数，四类主品类为 0
+    await db.close();
+  });
+
   it('记满两顿后给出缺口与轮换提醒', async () => {
     const db = await fresh();
     const date = new Date().toISOString().slice(0, 10);
     await createCustomFood(db, { name: '米饭', category: 'grain_potato', kcal_100: 130, protein_100: 2.7, fat_100: 0.3, carb_100: 28, fiber_100: null, sodium_100: null });
     await createCustomFood(db, { name: '菠菜', category: 'vegetable', kcal_100: 24, protein_100: 2.6, fat_100: 0.3, carb_100: 4.5, fiber_100: 1.7, sodium_100: 85 });
-    await executeTool(db, req({ conversationId: 'c1', messageId: 'm1', args: { items: [{ name: '米饭', grams_low: 200, grams_high: 250, categories: ['grain_potato'] }], meal_type: 'lunch' } }));
-    await executeTool(db, req({ conversationId: 'c1', messageId: 'm2', args: { items: [{ name: '菠菜', grams_low: 200, grams_high: 250, categories: ['vegetable'] }], meal_type: 'dinner' }, callIndex: 1 }));
-    const result = await analyzeDay(db, date, 300);
+    await executeTool(db, req({ conversationId: 'c1', messageId: 'm1', args: { items: [
+      { name: '米饭', grams_low: 200, grams_high: 250, categories: ['grain_potato'] },
+      { name: '菠菜', grams_low: 200, grams_high: 250, categories: ['vegetable'] },
+      { name: '苹果', grams_low: 150, grams_high: 200, categories: ['fruit'] },
+    ], meal_type: 'lunch' } }));
+    await executeTool(db, req({ conversationId: 'c1', messageId: 'm2', args: { items: [
+      { name: '米饭', grams_low: 200, grams_high: 250, categories: ['grain_potato'] },
+      { name: '菠菜', grams_low: 200, grams_high: 250, categories: ['vegetable'] },
+      { name: '鸡蛋', grams_low: 50, grams_high: 60, categories: ['egg'] },
+    ], meal_type: 'dinner' }, callIndex: 1 }));
+    const result = await analyzeDay(db, date);
     expect(result.valid).toBe(true);
+    // 门槛调高到 6 类 → 同一天判无效（门槛可调且生效）
+    const strict = await analyzeDay(db, date, { minMeals: 2, minCategories: 6 });
+    expect(strict.valid).toBe(false);
     const codes = result.findings.map((f) => f.code);
     expect(codes).toContain('missing_category');
     expect(codes).toContain('protein_rotation');
