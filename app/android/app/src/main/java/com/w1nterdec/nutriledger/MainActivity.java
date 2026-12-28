@@ -11,7 +11,7 @@ public class MainActivity extends BridgeActivity {
 
     private static final String PREFS = "nutriledger_shell";
     /** 每次出新 APK 手动 +1：与 versionName 无关，保证同版本号重发也能清掉旧缓存 */
-    private static final String ASSET_BUILD = "b9";
+    private static final String ASSET_BUILD = "b10";
     private static final String KEY_ASSET_VERSION = "asset_version";
 
     /**

@@ -1,5 +1,5 @@
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDb } from '../state/app';
 import { reencodeImage, ImageDecodeError, MAX_EDGE } from '../ai/exif';
 import { savePhotoTurn } from '../agent/photo';
@@ -16,12 +16,21 @@ interface Attached {
  * 帧2 拍照：照片挂 turn。原生走 Capacitor Camera，Web 走系统文件选择器；
  * 两种来源都先经 canvas 重编码（剥 EXIF、长边 1568），只有重编码产物允许落库/上屏。
  */
-export function PhotoFlow({ onDone }: { onDone: () => void }) {
+export function PhotoFlow({ onDone, autoStart = false }: { onDone: () => void; autoStart?: boolean }) {
   const db = getDb();
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [attached, setAttached] = useState<Attached[]>([]);
+
+  useEffect(() => {
+    if (!autoStart) return;
+    if ((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+      void pickNative();
+    } else {
+      fileRef.current?.click();
+    }
+  }, [autoStart]);
 
   const attach = async (blob: Blob): Promise<void> => {
     setBusy(true);

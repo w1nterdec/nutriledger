@@ -62,10 +62,6 @@ interface Snapshot {
 
 type View = 'chat' | 'library' | 'voice' | 'photo' | 'settings' | 'data';
 
-function dateLabel(): string {
-  const d = new Date();
-  return `${WEEKDAY[d.getDay()]} · ${d.getMonth() + 1}月${d.getDate()}日`;
-}
 
 function timeLabel(iso: string): string {
   const d = new Date(iso);
@@ -290,7 +286,6 @@ export function Chat() {
           <span class="chat__ring" aria-hidden="true" />
           {view === 'library' ? '存储库' : 'nutriledger'}
         </button>
-        <span class="chat__date">v1.0.0 · {snap?.aiReady ? '已接模型' : '本地直记'} · {view === 'library' ? '账本' : dateLabel()}</span>
         <button type="button" class="chat__gear" aria-label="设置（接入外部 API）" onClick={() => setView('settings')}>
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="12" cy="12" r="3.2" />
@@ -302,7 +297,7 @@ export function Chat() {
       {view === 'voice'
         ? <Voice onDone={() => void refresh().then(() => setView('chat'))} />
         : null}
-      {view === 'photo' ? <PhotoFlow onDone={() => void refresh().then(() => setView('chat'))} /> : body}
+      {view === 'photo' ? <PhotoFlow autoStart onDone={() => void refresh().then(() => setView('chat'))} /> : body}
 
       <div class="chat__chips">
         {view === 'chat'
@@ -386,7 +381,6 @@ function placeholderFor(view: View): string {
 function ChatBody({ snap, streamRef, onAcceptPlan }: { snap: Snapshot | null; streamRef: RefObject<HTMLDivElement | null>; onAcceptPlan: () => void }) {
   return (
     <div class="chat__stream" ref={streamRef}>
-      {snap && snap.messages.length === 0 ? <p class="chat__hello">想记什么，直接说。</p> : null}
       {snap?.messages.map((row) => (
         <div key={row.id} class={`chat__row chat__row--${row.role}`}>
           {row.role === 'user'
