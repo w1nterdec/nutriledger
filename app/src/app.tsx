@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useObservable } from './state/observable';
 import type { ComponentChildren } from 'preact';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -34,6 +35,7 @@ const VIEWS: Record<RouteKey, () => ComponentChildren> = {
 };
 
 export function App() {
+  const snapshot = useObservable(state);
   const [route, setRoute] = useState<RouteKey>(() => currentRoute().key);
 
   useEffect(() => onRouteChange((r) => setRoute(r.key)), []);
@@ -91,6 +93,11 @@ export function App() {
       return opened;
     });
   }, []);
+
+  // 数据库未就绪前不渲染任何视图：getDb() 会抛「数据库未就绪」，不能让首帧崩在 ErrorBoundary
+  if (snapshot.status !== 'ready') {
+    return <main class="boot" aria-busy="true" />;
+  }
 
   const View = VIEWS[route];
   return (

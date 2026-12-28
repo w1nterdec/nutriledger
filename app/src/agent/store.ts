@@ -467,3 +467,55 @@ export function sourceLabel(row: { date: string; mealType: string; source?: stri
   const meal = row.mealType === 'breakfast' ? '早餐' : row.mealType === 'lunch' ? '午餐' : row.mealType === 'dinner' ? '晚餐' : '加餐';
   return `${row.date.slice(5).replace('-', '月')}日${meal} · ${row.source ?? '你说的'}`;
 }
+
+export async function insertAttachment(db: Db, row: {
+  id: string;
+  messageId: string;
+  kind: 'photo' | 'audio';
+  path: string;
+  bytes: number;
+  mime: string;
+  exifStripped?: boolean;
+}): Promise<void> {
+  await db.run(
+    `INSERT INTO attachments (id, message_id, kind, path, bytes, mime, exif_stripped, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [row.id, row.messageId, row.kind, row.path, row.bytes, row.mime, row.exifStripped === false ? 0 : 1, now()],
+  );
+}
+
+/** S5 撤销：本轮工具调用与记录走修订链作废，原话保留（只读约束） */
+export async function revokeVoiceTurn(db: Db, turnId: string, recordIds: readonly string[]): Promise<void> {
+  await db.run('DELETE FROM tool_calls WHERE turn_id = ?', [turnId]);
+  for (const recordId of recordIds) {
+    const rows = await db.all<{ id: string }>('SELECT id FROM meal_records WHERE id = ? AND deleted_at IS NULL', [recordId]);
+    if (!rows[0]) continue;
+    await audit(db, {
+      id: crypto.randomUUID(), actor: 'user', action: 'revoke', targetTable: 'meal_records',
+      targetId: recordId, beforeJson: JSON.stringify({ revokedBy: 'undo_window' }), idempotencyKey: `${turnId}:revoke`,
+    });
+    await db.run('UPDATE meal_records SET deleted_at = ? WHERE id = ?', [now(), recordId]);
+  }
+}
+
+/** 语音同意（版本化，文案变更需重新征得） */
+export async function getVoiceConsent(db: Db): Promise<{ consentedAt: string; version: string } | null> {
+  const rows = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'voice.consent'");
+  if (!rows[0]) return null;
+  try {
+    return JSON.parse(rows[0].value) as { consentedAt: string; version: string };
+  } catch {
+    return null;
+  }
+}
+
+export async function setVoiceConsent(db: Db, consent: { consentedAt: string; version: string } | null): Promise<void> {
+  if (consent === null) {
+    await db.run("DELETE FROM settings WHERE key = 'voice.consent'");
+    return;
+  }
+  await db.run(
+    "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES ('voice.consent', ?, ?)",
+    [JSON.stringify(consent), now()],
+  );
+}

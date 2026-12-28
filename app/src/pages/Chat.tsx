@@ -8,6 +8,8 @@ import { insertMessage, itemsOnDate, libraryRows, sourceLabel, type LibraryRow }
 import { CATEGORY_LABEL, coverageOfItems, type Category } from '../agent/categories';
 import { nutritionDate, MEAL_LABEL } from '../agent/mealTime';
 import { analyzeDay, proposePlan, weekCoverage, DAY_GATE_DEFAULT } from '../agent/findings';
+import { Voice } from './Voice';
+import { push } from '../router';
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
 const MAIN_CATEGORIES: readonly Category[] = [
@@ -49,7 +51,7 @@ interface Snapshot {
   findings: FindingsResult | null;
 }
 
-type View = 'chat' | 'analysis' | 'plan' | 'library';
+type View = 'chat' | 'analysis' | 'plan' | 'library' | 'voice';
 
 function dateLabel(): string {
   const d = new Date();
@@ -203,7 +205,9 @@ export function Chat() {
         <span class="chat__date">{view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
       </header>
 
-      {body}
+      {view === 'voice'
+        ? <Voice onDone={() => void refresh().then(() => setView('chat'))} />
+        : body}
 
       <div class="chat__chips">
         {view === 'chat'
@@ -227,10 +231,37 @@ export function Chat() {
           void send(draft);
         }}
       >
+        {view !== 'voice' ? (
+          <>
+            <button
+              type="button"
+              class="composer__ic composer__ic--cam"
+              aria-label="拍照"
+              onClick={() => push('photo')}
+            >
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="7" width="18" height="13" rx="3" />
+                <circle cx="12" cy="13.5" r="3.4" />
+                <path d="M8.5 7l1.4-2.4h4.2L15.5 7" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="composer__ic composer__ic--mic"
+              aria-label="语音"
+              onClick={() => setView('voice')}
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <rect x="9" y="3" width="6" height="11" rx="3" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              </svg>
+            </button>
+          </>
+        ) : null}
         <input
           class="composer__input"
           value={draft}
-          placeholder={placeholderFor(view)}
+          placeholder={placeholderFor(view === 'voice' ? 'chat' : view)}
           aria-label="对话输入"
           onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
         />

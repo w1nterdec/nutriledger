@@ -169,6 +169,9 @@ importers:
       '@aparajita/capacitor-secure-storage':
         specifier: 8.0.1
         version: 8.0.1
+      '@capacitor-community/speech-recognition':
+        specifier: 8.0.0
+        version: 8.0.0(@capacitor/core@8.7.2)
       '@capacitor-community/sqlite':
         specifier: 8.1.1
         version: 8.1.1(@capacitor/core@8.7.2)
@@ -224,6 +227,11 @@ packages:
   '@aparajita/capacitor-secure-storage@8.0.1':
     resolution: {integrity: sha512-NSYIQtH6TyBgL3myumQGcCE3iecq2PtGNFlGxl1fJKEU37Dv5DudzDlwg42cgbVxCm1ay72g4X7rTSAvKULsVg==}
     engines: {node: '>=20.0.0'}
+
+  '@capacitor-community/speech-recognition@8.0.0':
+    resolution: {integrity: sha512-SoFtRKZNu3rwZKvCQrZ3FDHckxiD6K966/d6bNf2pnm/y5h1krzSkSvnnzOW5Yx6yBI7hoS8RickmABc1MKp5Q==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
 
   '@capacitor-community/sqlite@8.1.1':
     resolution: {integrity: sha512-wsqscMOMveDeIvB9WHLm38jkUV2317LmuWvvbhvmOB1REdr8GH6weFZpAiKmLimbpP2CQ2eVs8nmRcrTqbd9ng==}
@@ -1427,6 +1435,10 @@ snapshots:
       '@capacitor/core': 8.7.2
       '@capacitor/ios': 8.7.2(@capacitor/core@8.7.2)
       '@capacitor/keyboard': 8.0.7(@capacitor/core@8.7.2)
+
+  '@capacitor-community/speech-recognition@8.0.0(@capacitor/core@8.7.2)':
+    dependencies:
+      '@capacitor/core': 8.7.2
 
   '@capacitor-community/sqlite@8.1.1(@capacitor/core@8.7.2)':
     dependencies:
