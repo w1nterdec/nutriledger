@@ -202,7 +202,7 @@ export function Chat() {
           <span class="chat__ring" aria-hidden="true" />
           {view === 'library' ? '存储库' : 'nutriledger'}
         </button>
-        <span class="chat__date">{view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
+        <span class="chat__date">v1.0.0 · {view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
       </header>
 
       {view === 'voice'
