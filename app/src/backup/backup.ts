@@ -36,6 +36,18 @@ const TABLES = [
   'settings',
   'daily_goal',
   'batches',
+  'conversations',
+  'messages',
+  'attachments',
+  'agent_turns',
+  'tool_calls',
+  'meal_records',
+  'meal_items',
+  'dish_calibrations',
+  'memory_facts',
+  'meal_plans',
+  'outbox',
+  'audit_log',
 ] as const;
 
 /** 每张表允许导入的列：白名单，防止备份文件塞进未知列或表达式 */
@@ -138,6 +150,18 @@ export const ALLOWED_COLUMNS: Record<string, readonly string[]> = {
     'created_at',
   ],
   batches: ['batch_id', 'item_count', 'created_at'],
+  conversations: ['id', 'title', 'created_at', 'updated_at', 'archived'],
+  messages: ['id', 'conversation_id', 'role', 'kind', 'raw_text', 'client_msg_id', 'turn_id', 'created_at'],
+  attachments: ['id', 'message_id', 'kind', 'path', 'bytes', 'mime', 'exif_stripped', 'created_at'],
+  agent_turns: ['id', 'conversation_id', 'message_id', 'input_kinds', 'model', 'prompt_tokens', 'completion_tokens', 'latency_ms', 'created_at'],
+  tool_calls: ['id', 'turn_id', 'call_index', 'tool', 'args_json', 'status', 'result_json', 'error_code', 'idempotency_key', 'created_at'],
+  meal_records: ['id', 'local_date', 'meal_type', 'source_message_id', 'source_conversation_id', 'confidence', 'basis', 'note', 'created_at', 'updated_at', 'deleted_at'],
+  meal_items: ['id', 'record_id', 'food_id', 'name_snapshot', 'grams', 'categories', 'kcal_100', 'protein_100', 'fat_100', 'carb_100', 'fiber_100', 'sodium_100', 'confidence', 'origin', 'created_at'],
+  dish_calibrations: ['id', 'name_norm', 'category', 'kcal_100', 'protein_100', 'fat_100', 'carb_100', 'hits', 'corrected_at'],
+  memory_facts: ['id', 'kind', 'subject', 'predicate', 'value', 'source_message_id', 'confidence', 'created_at', 'revoked_at'],
+  meal_plans: ['id', 'local_date', 'status', 'payload_json', 'created_at', 'updated_at'],
+  outbox: ['id', 'client_msg_id', 'conversation_id', 'payload_json', 'status', 'attempts', 'next_attempt_at', 'last_error', 'created_at', 'updated_at'],
+  audit_log: ['id', 'actor', 'action', 'target_table', 'target_id', 'before_json', 'after_json', 'idempotency_key', 'created_at'],
 };
 
 export async function dumpTables(
@@ -255,7 +279,9 @@ export interface BackupPayload {
   tables: Record<string, Record<string, unknown>[]>;
 }
 
-export const BACKUP_FORMAT = 1;
+export const BACKUP_FORMAT = 2;
+/** 仍然可导入的历史格式 */
+export const LEGACY_BACKUP_FORMATS: readonly number[] = [1];
 
 export async function buildManifest(db: Db, appVersion: string): Promise<BackupManifest> {
   const rows = await db.all<{ value: string }>("SELECT value FROM settings WHERE key = 'seed.version'");
@@ -269,7 +295,7 @@ export async function buildManifest(db: Db, appVersion: string): Promise<BackupM
   };
 }
 
-/** 导入前校验清单：格式、schema 版本必须一致；种子版本不同只提示不拒绝 */
+/** 导入前校验清单：格式受支持、schema 不新于当前；旧 schema 与种子版本差异只提示 */
 export function validatePayload(
   payload: unknown,
   current: { schemaVersion: number; seedVersion: string | null },
@@ -279,12 +305,17 @@ export function validatePayload(
   const manifest = candidate.manifest;
   if (!manifest || typeof manifest !== 'object') return { ok: false, reason: '备份缺少清单' };
   if (manifest.app !== 'nutriledger') return { ok: false, reason: '不是本应用的备份' };
-  if (manifest.format !== BACKUP_FORMAT) return { ok: false, reason: `备份格式版本不支持（${manifest.format}）` };
-  if (manifest.schemaVersion !== current.schemaVersion) {
-    return { ok: false, reason: `schema 版本不一致（备份 ${manifest.schemaVersion}，当前 ${current.schemaVersion}）` };
+  if (manifest.format !== BACKUP_FORMAT && !LEGACY_BACKUP_FORMATS.includes(manifest.format)) {
+    return { ok: false, reason: `备份格式版本不支持（${manifest.format}）` };
+  }
+  if (manifest.schemaVersion > current.schemaVersion) {
+    return { ok: false, reason: `备份 schema 版本比当前新（备份 ${manifest.schemaVersion}，当前 ${current.schemaVersion}）` };
   }
   if (!candidate.tables || typeof candidate.tables !== 'object') return { ok: false, reason: '备份缺少数据表' };
   const warnings: string[] = [];
+  if (manifest.schemaVersion < current.schemaVersion) {
+    warnings.push(`备份 schema 较旧（v${manifest.schemaVersion} → v${current.schemaVersion}），v3 新增的对话/工具/审计表会为空`);
+  }
   if ((manifest.seedVersion ?? null) !== current.seedVersion) {
     warnings.push(`种子库版本不同（备份 ${manifest.seedVersion ?? '无'}，当前 ${current.seedVersion ?? '无'}），食物数值可能对不上`);
   }
@@ -334,12 +365,17 @@ export function previewTables(data: Record<string, Record<string, unknown>[]>): 
 export async function restoreTables(
   db: Db,
   data: Record<string, Record<string, unknown>[]>,
-  options: { sanitizeAi?: boolean; requireAllTables?: boolean } = {},
+  options: { sanitizeAi?: boolean; requireAllTables?: boolean; schemaGap?: boolean } = {},
 ): Promise<number> {
-  const { sanitizeAi = true, requireAllTables = true } = options;
-  if (requireAllTables) {
-    const missing = TABLES.filter((table) => !Array.isArray(data[table]));
-    if (missing.length > 0) throw new Error(`备份缺少整表：${missing.join('、')}（拒绝清空缺失的表）`);
+  const { sanitizeAi = true, requireAllTables = true, schemaGap = false } = options;
+  const missing = TABLES.filter((table) => !Array.isArray(data[table]));
+  if (missing.length > 0) {
+    if (schemaGap) {
+      // 旧 schema 备份：缺的是新版本才有的表，按空表处理
+      for (const table of missing) (data as Record<string, unknown>)[table] = [];
+    } else if (requireAllTables) {
+      throw new Error(`备份缺少整表：${missing.join('、')}（拒绝清空缺失的表）`);
+    }
   }
   const payload = sanitizeAi ? stripAiSettings(data) : data;
   previewTables(payload);

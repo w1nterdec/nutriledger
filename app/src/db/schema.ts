@@ -3,7 +3,7 @@
  * 技术方案 §4.2 已废止，不再引用；本文件与复核 P0-2 的裁决一致。
  */
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** 固定 12 类目（方案-v2 §三 / 功能优化清单-v3 类目 chips），一处定义 */
 export const CATEGORIES = [
@@ -339,6 +339,162 @@ BEGIN
 END;
 `;
 
+
+/** v3：对话式后端——对话/消息/附件/回合/工具调用/餐次记录/校准/记忆/排膳/离线队列/审计 */
+export const SCHEMA_V3_SQL = `
+CREATE TABLE IF NOT EXISTS conversations (
+  id          TEXT PRIMARY KEY,
+  title       TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  archived    INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id             TEXT PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+  role           TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+  kind           TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'voice', 'photo', 'card')),
+  raw_text       TEXT NOT NULL,
+  client_msg_id  TEXT NOT NULL,
+  turn_id        TEXT,
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_messages_conv ON messages (conversation_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_client ON messages (conversation_id, client_msg_id);
+
+CREATE TABLE IF NOT EXISTS attachments (
+  id            TEXT PRIMARY KEY,
+  message_id    TEXT NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+  kind          TEXT NOT NULL CHECK (kind IN ('photo', 'audio')),
+  path          TEXT NOT NULL,
+  bytes         INTEGER NOT NULL,
+  mime          TEXT NOT NULL,
+  exif_stripped INTEGER NOT NULL DEFAULT 1 CHECK (exif_stripped IN (0, 1)),
+  created_at    TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agent_turns (
+  id               TEXT PRIMARY KEY,
+  conversation_id  TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+  message_id       TEXT REFERENCES messages (id) ON DELETE SET NULL,
+  input_kinds      TEXT NOT NULL DEFAULT 'text',
+  model            TEXT,
+  prompt_tokens    INTEGER,
+  completion_tokens INTEGER,
+  latency_ms       INTEGER,
+  created_at       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tool_calls (
+  id              TEXT PRIMARY KEY,
+  turn_id         TEXT NOT NULL REFERENCES agent_turns (id) ON DELETE CASCADE,
+  call_index      INTEGER NOT NULL,
+  tool            TEXT NOT NULL,
+  args_json       TEXT NOT NULL,
+  status          TEXT NOT NULL CHECK (status IN ('ok', 'rejected', 'failed')),
+  result_json     TEXT,
+  error_code      TEXT,
+  idempotency_key TEXT NOT NULL,
+  created_at      TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tool_calls_idem ON tool_calls (idempotency_key);
+
+CREATE TABLE IF NOT EXISTS meal_records (
+  id                    TEXT PRIMARY KEY,
+  local_date            TEXT NOT NULL,
+  meal_type             TEXT NOT NULL CHECK (meal_type IN ('breakfast', 'lunch', 'dinner', 'snack')),
+  source_message_id     TEXT REFERENCES messages (id) ON DELETE SET NULL,
+  source_conversation_id TEXT REFERENCES conversations (id) ON DELETE SET NULL,
+  confidence            TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low')),
+  basis                 TEXT NOT NULL DEFAULT 'exact' CHECK (basis IN ('exact', 'estimated')),
+  note                  TEXT,
+  created_at            TEXT NOT NULL,
+  updated_at            TEXT NOT NULL,
+  deleted_at            TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_records_date ON meal_records (local_date, deleted_at);
+
+CREATE TABLE IF NOT EXISTS meal_items (
+  id             TEXT PRIMARY KEY,
+  record_id      TEXT NOT NULL REFERENCES meal_records (id) ON DELETE CASCADE,
+  food_id        TEXT REFERENCES foods (id) ON DELETE SET NULL,
+  name_snapshot  TEXT NOT NULL,
+  grams          REAL NOT NULL CHECK (grams > 0 AND grams <= 5000),
+  categories     TEXT NOT NULL DEFAULT '[]',
+  kcal_100       REAL,
+  protein_100    REAL,
+  fat_100        REAL,
+  carb_100       REAL,
+  fiber_100      REAL,
+  sodium_100     REAL,
+  confidence     TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low')),
+  origin         TEXT NOT NULL CHECK (origin IN ('exact', 'estimated')),
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_items_record ON meal_items (record_id);
+
+CREATE TABLE IF NOT EXISTS dish_calibrations (
+  id            TEXT PRIMARY KEY,
+  name_norm     TEXT NOT NULL UNIQUE,
+  category      TEXT NOT NULL,
+  kcal_100      REAL,
+  protein_100   REAL,
+  fat_100       REAL,
+  carb_100      REAL,
+  hits          INTEGER NOT NULL DEFAULT 1,
+  corrected_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS memory_facts (
+  id               TEXT PRIMARY KEY,
+  kind             TEXT NOT NULL CHECK (kind IN ('allergy', 'preference', 'habit', 'fact')),
+  subject          TEXT NOT NULL,
+  predicate        TEXT NOT NULL,
+  value            TEXT NOT NULL,
+  source_message_id TEXT REFERENCES messages (id) ON DELETE SET NULL,
+  confidence       TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low')),
+  created_at       TEXT NOT NULL,
+  revoked_at       TEXT
+);
+
+CREATE TABLE IF NOT EXISTS meal_plans (
+  id          TEXT PRIMARY KEY,
+  local_date  TEXT NOT NULL,
+  status      TEXT NOT NULL CHECK (status IN ('proposed', 'accepted', 'rejected', 'done')),
+  payload_json TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS outbox (
+  id               TEXT PRIMARY KEY,
+  client_msg_id    TEXT NOT NULL,
+  conversation_id  TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+  payload_json     TEXT NOT NULL,
+  status           TEXT NOT NULL CHECK (status IN ('queued', 'parsing', 'done', 'dead')),
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at  TEXT,
+  last_error       TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_outbox_client ON outbox (conversation_id, client_msg_id);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id              TEXT PRIMARY KEY,
+  actor           TEXT NOT NULL CHECK (actor IN ('user', 'agent', 'system')),
+  action          TEXT NOT NULL,
+  target_table    TEXT NOT NULL,
+  target_id       TEXT,
+  before_json     TEXT,
+  after_json      TEXT,
+  idempotency_key TEXT NOT NULL,
+  created_at      TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_idem ON audit_log (idempotency_key);
+`;
+
 /** 所有表的建表语句数量，供测试核对 schema 完整性 */
 export const EXPECTED_TABLES = [
   'foods',
@@ -353,4 +509,16 @@ export const EXPECTED_TABLES = [
   'settings',
   'daily_goal',
   'batches',
+  'conversations',
+  'messages',
+  'attachments',
+  'agent_turns',
+  'tool_calls',
+  'meal_records',
+  'meal_items',
+  'dish_calibrations',
+  'memory_facts',
+  'meal_plans',
+  'outbox',
+  'audit_log',
 ] as const;

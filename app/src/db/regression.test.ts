@@ -10,11 +10,13 @@ async function fresh() {
 }
 
 describe('迁移可重跑', () => {
-  it('v2 脚本重复执行不报错（含 user_version 回退后的重跑）', async () => {
+  it('v2/v3 脚本重复执行不报错（含 user_version 回退后的重跑）', async () => {
     const db = await fresh();
     await db.exec('PRAGMA user_version = 1');
-    await expect(migrate(db)).resolves.toBe(2);
-    await expect(migrate(db)).resolves.toBe(2);
+    await expect(migrate(db)).resolves.toBe(3);
+    await expect(migrate(db)).resolves.toBe(3);
+    await db.exec('PRAGMA user_version = 2');
+    await expect(migrate(db)).resolves.toBe(3);
     await db.close();
   });
 });

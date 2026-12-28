@@ -94,7 +94,9 @@ export function Mine() {
       }
       if (warnings.length > 0) setStatus(warnings.join('；'));
       if (!payload.tables) throw new Error('备份内容不完整');
-      const count = await restoreTables(getDb(), payload.tables);
+      const count = await restoreTables(getDb(), payload.tables, {
+        schemaGap: checked.manifest.schemaVersion < SCHEMA_VERSION,
+      });
       await refresh();
       setStatus(`已恢复 ${count} 行（整库替换）。`);
     } catch (error) {
