@@ -42,6 +42,8 @@ export const TOOL_DEFS: Record<ToolName, ToolDef> = {
     schema: z.object({
       items: z.array(itemSchema).min(1).max(12),
       meal_type: z.enum(['breakfast', 'lunch', 'dinner', 'snack']).optional(),
+      /** 显式归属日（补记用）；不给则按营养日 04:00 口径研判 */
+      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       note: z.string().max(200).optional(),
     }),
   },

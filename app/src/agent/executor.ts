@@ -1,7 +1,7 @@
 import type { Db } from '../db/port';
 import { withTransaction } from '../db/port';
 import { TOOL_DEFS, type ToolName, type Permission } from './tools';
-import { decideMeal } from './mealTime';
+import { decideMeal, MEAL_LABEL } from './mealTime';
 import { synthConfidence, widthRatio, type Confidence } from './confidence';
 import { coverageOfItems, type Category } from './categories';
 import {
@@ -116,9 +116,16 @@ async function runTool(tool: ToolName, ctx: HandlerCtx, args: never): Promise<{ 
     const a = args as {
       items: { name: string; grams_low: number; grams_high: number; grams?: number; categories: Category[]; confidence?: string }[];
       meal_type?: 'breakfast' | 'lunch' | 'dinner' | 'snack';
+      date?: string;
       note?: string;
     };
     const decision = decideMeal(a.note ?? a.items[0]?.name ?? '', a.meal_type ?? null);
+    if (a.date) {
+      // 补记：显式日期优先于研判，回执仍写明研判口径
+      decision.localDate = a.date;
+      decision.basis = 'explicit';
+      decision.receipt = `补记到 ${a.date} · ${MEAL_LABEL[decision.mealType]}`;
+    }
     const recordId = crypto.randomUUID();
     await recordMeal(db, {
       id: recordId,
@@ -293,11 +300,12 @@ const MIN_OVERLAP_CHARS = 4;
 
 async function detectSuspectedDuplicate(
   db: Db,
-  args: { items: { name: string; grams_low: number; grams_high: number; grams?: number; categories: string[] }[]; meal_type?: string; note?: string },
+  args: { items: { name: string; grams_low: number; grams_high: number; grams?: number; categories: string[] }[]; meal_type?: string; date?: string; note?: string },
   sourceText: string,
 ): Promise<{ summary: string; payload: Record<string, unknown> } | null> {
   const explicit = args.meal_type as 'breakfast' | 'lunch' | 'dinner' | 'snack' | undefined;
   const decision = decideMeal(args.note ?? args.items[0]?.name ?? '', explicit ?? null);
+  if (args.date) decision.localDate = args.date;
   const since = new Date(`${decision.localDate}T00:00:00`);
   since.setDate(since.getDate() - DEDUP_WINDOW_DAYS);
   const rows = await db.all<{

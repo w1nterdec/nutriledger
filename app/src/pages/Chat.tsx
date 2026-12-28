@@ -9,7 +9,7 @@ import { CATEGORY_LABEL, coverageOfItems, type Category } from '../agent/categor
 import { nutritionDate, MEAL_LABEL } from '../agent/mealTime';
 import { analyzeDay, proposePlan, weekCoverage, DAY_GATE_DEFAULT } from '../agent/findings';
 import { Voice } from './Voice';
-import { push } from '../router';
+import { PhotoFlow } from './PhotoFlow';
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
 const MAIN_CATEGORIES: readonly Category[] = [
@@ -51,7 +51,7 @@ interface Snapshot {
   findings: FindingsResult | null;
 }
 
-type View = 'chat' | 'analysis' | 'plan' | 'library' | 'voice';
+type View = 'chat' | 'analysis' | 'plan' | 'library' | 'voice' | 'photo';
 
 function dateLabel(): string {
   const d = new Date();
@@ -207,7 +207,8 @@ export function Chat() {
 
       {view === 'voice'
         ? <Voice onDone={() => void refresh().then(() => setView('chat'))} />
-        : body}
+        : null}
+      {view === 'photo' ? <PhotoFlow onDone={() => void refresh().then(() => setView('chat'))} /> : body}
 
       <div class="chat__chips">
         {view === 'chat'
@@ -237,7 +238,7 @@ export function Chat() {
               type="button"
               class="composer__ic composer__ic--cam"
               aria-label="拍照"
-              onClick={() => push('photo')}
+              onClick={() => setView('photo')}
             >
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <rect x="3" y="7" width="18" height="13" rx="3" />
