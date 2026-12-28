@@ -10,8 +10,10 @@ import { nutritionDate, MEAL_LABEL } from '../agent/mealTime';
 import { analyzeDay, proposePlan, weekCoverage, DAY_GATE_DEFAULT } from '../agent/findings';
 import { Voice } from './Voice';
 import { PhotoFlow } from './PhotoFlow';
+import { DataPanel } from './DataPanel';
 import { consentValid, loadAiSettings, saveAiSettings, validateEndpoint, type AiSettings } from '../ai/config';
 import { PRESETS } from '../agent/byok';
+import { runAgentLoop } from '../agent/agentLoop';
 import { createKeyStore } from '../ai/keyStore';
 
 
@@ -58,7 +60,7 @@ interface Snapshot {
   aiReady: boolean;
 }
 
-type View = 'chat' | 'library' | 'voice' | 'photo' | 'settings';
+type View = 'chat' | 'library' | 'voice' | 'photo' | 'settings' | 'data';
 
 function dateLabel(): string {
   const d = new Date();
@@ -198,25 +200,39 @@ export function Chat() {
       const ingested = await ingest(db, {
         conversationId: 'main', clientMsgId, role: 'user', kind: 'text', text: trimmed, online: true,
       });
-      // 无模型时的本地直记（确定性切词 + 本地库匹配）；有模型后由 tool call 接管同一条执行器
-      const parsed = await localParse(db, trimmed);
-      if (parsed.items.length > 0) {
-        const receipt = await executeTool(db, {
-          turnId: crypto.randomUUID(),
-          callIndex: 0,
-          tool: 'log',
-          args: {
-            items: parsed.items.map((i) => ({ name: i.name, grams_low: i.grams_low, grams_high: i.grams_high, categories: i.categories })),
-            note: trimmed,
-          },
-          conversationId: 'main',
-          clientMsgId,
-          messageId: ingested.messageId,
-        });
-        if (receipt.ok && receipt.code !== 'suspected_duplicate') {
-          await pushAssistant(receipt.summary);
-        } else if (receipt.code === 'suspected_duplicate') {
-          await pushAssistant(receipt.summary);
+      // 主路径：AI 全权写入（模型只产类型化调用，执行器校验后落库）
+      const settings = (await loadAiSettings(db).catch(() => null)) ?? undefined;
+      if (settings === undefined) throw new Error('设置读取失败');
+      const loop = await runAgentLoop({
+        db,
+        conversationId: 'main',
+        turnId: crypto.randomUUID(),
+        text: trimmed,
+        today: new Date().toISOString().slice(0, 10),
+        settings,
+        clientMsgId,
+        messageId: ingested.messageId,
+      });
+
+      if (loop.usedAi && loop.reply.trim()) {
+        await pushAssistant(loop.reply);
+      } else if (!loop.usedAi && loop.failure === 'no_key') {
+        // 未接模型：确定性本地直记兜底（同样走执行器三层校验）
+        const parsed = await localParse(db, trimmed);
+        if (parsed.items.length > 0) {
+          const receipt = await executeTool(db, {
+            turnId: crypto.randomUUID(),
+            callIndex: 0,
+            tool: 'log',
+            args: {
+              items: parsed.items.map((i) => ({ name: i.name, grams_low: i.grams_low, grams_high: i.grams_high, categories: i.categories })),
+              note: trimmed,
+            },
+            conversationId: 'main',
+            clientMsgId,
+            messageId: ingested.messageId,
+          });
+          await pushAssistant(receipt.ok ? receipt.summary : `没记上：${receipt.summary}`);
         }
       }
       setDraft('');
@@ -264,7 +280,8 @@ export function Chat() {
   let body: ComponentChildren = null;
   if (view === 'chat') body = <ChatBody snap={snap} streamRef={streamRef} onAcceptPlan={() => void acceptPlan()} />;
   if (view === 'library') body = <LibraryBody rows={library} />;
-  if (view === 'settings') body = <SettingsBody onBack={() => setView('chat')} />;
+  if (view === 'settings') body = <SettingsBody onBack={() => setView('chat')} onOpenData={() => setView('data')} />;
+  if (view === 'data') body = <DataPanel db={db} onBack={() => setView('settings')} />;
 
   return (
     <div class="chat">
@@ -458,7 +475,7 @@ function LibraryBody({ rows }: { rows: LibraryRow[] }) {
 }
 
 /** AI 设置：填自己的端点与 Key（Key 只进 KeyStore），不碰旧设置页 */
-function SettingsBody({ onBack }: { onBack: () => void }) {
+function SettingsBody({ onBack, onOpenData }: { onBack: () => void; onOpenData: () => void }) {
   const db = getDb();
   const store = createKeyStore();
   const [settings, setSettings] = useState<AiSettings | null>(null);
@@ -538,6 +555,9 @@ function SettingsBody({ onBack }: { onBack: () => void }) {
         </div>
         {status ? <p className="settings__hint">{status}</p> : null}
         <p className="settings__hint">当前状态：{consented ? '已接模型，可用拍照/语音识别' : '未接模型，走本地直记'}</p>
+        <div className="chips">
+          <button type="button" className="chip" onClick={onOpenData}>数据与隐私</button>
+        </div>
       </section>
     </div>
   );
