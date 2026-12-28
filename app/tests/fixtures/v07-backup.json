@@ -1,0 +1,100 @@
+{
+  "manifest": {
+    "app": "nutriledger",
+    "format": 1,
+    "schemaVersion": 2,
+    "seedVersion": null,
+    "exportedAt": "2026-12-27T00:00:00.000Z",
+    "appVersion": "0.7.0"
+  },
+  "tables": {
+    "foods": [],
+    "food_portions": [],
+    "food_aliases": [],
+    "meal_entries": [
+      {
+        "id": "e1",
+        "local_date": "2026-12-26",
+        "meal_type": "lunch",
+        "eaten_at": "2026-12-26T12:00:00Z",
+        "food_id": null,
+        "food_name_snapshot": "牛肉面",
+        "category_snapshot": "grain_potato",
+        "source_snapshot": "custom",
+        "grams": 400,
+        "snap_kcal_100": 130,
+        "snap_protein_100": null,
+        "snap_fat_100": null,
+        "snap_carb_100": null,
+        "snap_fiber_100": null,
+        "snap_sodium_100": null,
+        "snap_calcium_100": null,
+        "snap_iron_100": null,
+        "snap_added_sugar_100": null,
+        "origin": "exact",
+        "confidence": null,
+        "source_ref": null,
+        "assumption_json": null,
+        "note": null,
+        "deleted_at": null,
+        "created_at": "2026-12-26T12:00:00Z",
+        "updated_at": "2026-12-26T12:00:00Z",
+        "batch_id": null
+      },
+      {
+        "id": "e2",
+        "local_date": "2026-12-26",
+        "meal_type": "dinner",
+        "eaten_at": "2026-12-26T19:00:00Z",
+        "food_id": null,
+        "food_name_snapshot": "菠菜",
+        "category_snapshot": "vegetable",
+        "source_snapshot": "custom",
+        "grams": 200,
+        "snap_kcal_100": 24,
+        "snap_protein_100": null,
+        "snap_fat_100": null,
+        "snap_carb_100": null,
+        "snap_fiber_100": null,
+        "snap_sodium_100": null,
+        "snap_calcium_100": null,
+        "snap_iron_100": null,
+        "snap_added_sugar_100": null,
+        "origin": "estimated",
+        "confidence": null,
+        "source_ref": null,
+        "assumption_json": null,
+        "note": null,
+        "deleted_at": null,
+        "created_at": "2026-12-26T19:00:00Z",
+        "updated_at": "2026-12-26T19:00:00Z",
+        "batch_id": null
+      }
+    ],
+    "meal_templates": [],
+    "template_items": [],
+    "recipe_ingredients": [],
+    "goals": [],
+    "rule_events": [],
+    "settings": [
+      {
+        "key": "ai.endpoint",
+        "value": "https://v0.example.com/v1",
+        "updated_at": "2026-12-26T01:00:00Z"
+      },
+      {
+        "key": "theme",
+        "value": "white",
+        "updated_at": "2026-12-26T01:00:00Z"
+      }
+    ],
+    "daily_goal": [],
+    "batches": [
+      {
+        "batch_id": "b1",
+        "item_count": 1,
+        "created_at": "2026-12-26T12:00:00Z"
+      }
+    ]
+  }
+}
