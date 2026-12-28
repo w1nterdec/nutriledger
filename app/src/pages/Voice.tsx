@@ -4,15 +4,9 @@ import {
 } from '@capacitor-community/speech-recognition';
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { getDb } from '../state/app';
-import { executeTool } from '../agent/executor';
-import { ingest } from '../agent/runtime';
-import { localParse } from '../agent/localParse';
-import { insertMessage, revokeVoiceTurn } from '../agent/store';
-import { MEAL_LABEL } from '../agent/mealTime';
 import {
   VOICE_CONSENT_VERSION,
   VOICE_LANG,
-  canUndo,
   consentValid,
   newVoiceSession,
   transition,
@@ -29,6 +23,7 @@ const ENVELOPE = [16, 34, 52, 64, 44, 58, 28, 40, 18];
 export function Voice({ onDone }: { onDone: (sentText: string | null) => void }) {
   const db = getDb();
   const [session, setSession] = useState<VoiceSession>(() => newVoiceSession());
+  const [hint, setHint] = useState<string | null>(null);
   const [consented, setConsented] = useState<boolean | null>(null);
   const timer = useRef<number | null>(null);
   const sessionRef = useRef(session);
@@ -53,38 +48,11 @@ export function Voice({ onDone }: { onDone: (sentText: string | null) => void })
     }
   };
 
-  const send = async (text: string): Promise<void> => {
-    const clientMsgId = crypto.randomUUID();
-    const ingested = await ingest(db, {
-      conversationId: 'main', clientMsgId, role: 'user', kind: 'voice', text, online: true,
-    });
-    const parsed = await localParse(db, text);
-    let turnId = '';
-    if (parsed.items.length > 0) {
-      turnId = crypto.randomUUID();
-      await executeTool(db, {
-        turnId, callIndex: 0, tool: 'log',
-        args: {
-          items: parsed.items.map((i) => ({ name: i.name, grams_low: i.grams_low, grams_high: i.grams_high, categories: i.categories })),
-          note: text,
-        },
-        conversationId: 'main', clientMsgId, messageId: ingested.messageId,
-      });
-    }
-    const summary = parsed.items.length > 0 ? `记下了，按${MEAL_LABEL[parsed.mealType] ?? '加餐'}算。` : '没听出吃的，再说一次？';
-    await insertMessage(db, {
-      id: crypto.randomUUID(), conversationId: 'main', role: 'assistant', kind: 'text',
-      rawText: summary, clientMsgId: crypto.randomUUID(),
-    });
-    patch(transition(sessionRef.current, 'undo_window'));
-    timer.current = window.setInterval(() => {
-      const current = sessionRef.current;
-      if (!canUndo(current)) {
-        if (timer.current !== null) window.clearInterval(timer.current);
-        onDone(text);
-      }
-    }, 500);
-    onDone(text);
+  /** 点按说话 → 识别成文字 → 交回输入框（不自动写库，用户可改可发） */
+  const finish = (text: string): void => {
+    if (timer.current !== null) window.clearInterval(timer.current);
+    patch(transition(sessionRef.current, text ? 'sent' : 'cancelled'));
+    onDone(text.trim());
   };
 
   const start = async (): Promise<void> => {
@@ -107,19 +75,11 @@ export function Voice({ onDone }: { onDone: (sentText: string | null) => void })
       patch({ ...newVoiceSession(), state: 'error', errorCode: 'engine' });
       return;
     }
-    let lastSeen = Date.now();
+    // 停顿只做提示，不自动发送：由用户点 orb 结束（按下说话→识别成文字→回输入框）
     timer.current = window.setInterval(() => {
       const current = sessionRef.current;
-      lastSeen = current.lastPartialAt || lastSeen;
-      if (current.state === 'partial' && Date.now() - lastSeen >= 1200) {
-        if (timer.current !== null) window.clearInterval(timer.current);
-        void stopEngine().then(() => {
-          const text = sessionRef.current.partial.trim();
-          if (text) void send(text);
-          else patch({ ...newVoiceSession(), state: 'cancelled' });
-        });
-      }
-    }, 200);
+      if (current.state === 'partial') setHint('说完点一下 orb');
+    }, 4000);
   };
 
   const cancel = async (): Promise<void> => {
@@ -129,35 +89,6 @@ export function Voice({ onDone }: { onDone: (sentText: string | null) => void })
     onDone(null);
   };
 
-  const undo = async (): Promise<void> => {
-    const rows = await db.all<{ id: string; turn_id: string }>(
-      "SELECT mr.id AS id, tc.turn_id AS turn_id FROM meal_records mr JOIN tool_calls tc ON 1=0 WHERE 1=0",
-    );
-    void rows;
-    // 本轮 turn 的工具调用与记录：按最近一次 log 调用回滚
-    const call = (await db.all<{ turn_id: string; result_json: string | null }>(
-      "SELECT turn_id, result_json FROM tool_calls WHERE tool = 'log' ORDER BY created_at DESC LIMIT 1",
-    ))[0];
-    if (!call) {
-      onDone(null);
-      return;
-    }
-    let recordIds: string[] = [];
-    if (call.result_json) {
-      try {
-        const payload = JSON.parse(call.result_json) as { payload?: { recordId?: string } };
-        if (payload.payload?.recordId) recordIds = [payload.payload.recordId];
-      } catch {
-        recordIds = [];
-      }
-    }
-    await revokeVoiceTurn(db, call.turn_id, recordIds);
-    await insertMessage(db, {
-      id: crypto.randomUUID(), conversationId: 'main', role: 'system', kind: 'text',
-      rawText: '刚才那条已撤销，记录已作废（原话保留在对话里）。', clientMsgId: crypto.randomUUID(),
-    });
-    onDone(null);
-  };
 
   if (consented === null) return null;
 
@@ -193,7 +124,7 @@ export function Voice({ onDone }: { onDone: (sentText: string | null) => void })
             if (timer.current !== null) window.clearInterval(timer.current);
             void stopEngine().then(() => {
               const text = sessionRef.current.partial.trim();
-              if (text) void send(text);
+              finish(text);
             });
           } else void start();
         }}
@@ -203,13 +134,9 @@ export function Voice({ onDone }: { onDone: (sentText: string | null) => void })
           <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
         </svg>
       </button>
+      {hint ? <p className="note">{hint}</p> : null}
       {session.state === 'error' ? <p class="voice__err">识别不可用（权限或引擎），可以打字。</p> : null}
-      {canUndo(session) ? (
-        <button type="button" class="chip" onClick={(event) => { event.stopPropagation(); void undo(); }}>
-          撤销刚才那条
-        </button>
-      ) : null}
-      <p className="note">也可以打字…</p>
+      <p className="note">点一下开始，再点一下结束 · 文字会落到输入框，可改再发 · 也可以直接打字…</p>
     </div>
   );
 }

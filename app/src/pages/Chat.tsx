@@ -295,7 +295,7 @@ export function Chat() {
       </header>
 
       {view === 'voice'
-        ? <Voice onDone={() => void refresh().then(() => setView('chat'))} />
+        ? <Voice onDone={(text) => { if (text) setDraft(text); setView('chat'); }} />
         : null}
       {view === 'photo' ? <PhotoFlow autoStart onDone={() => void refresh().then(() => setView('chat'))} /> : body}
 
