@@ -613,3 +613,10 @@
 .composer__input[type],textarea.composer__input{border:0;outline:0;background:transparent;font-size:15px;line-height:1.5;color:var(--ink);min-width:0;width:100%;resize:none;padding:6px 0;font-family:inherit}
 textarea.composer__input::placeholder{color:var(--faint)}
 .composer{margin-bottom:calc(16px + env(safe-area-inset-bottom) + var(--kb, 0px))}
+
+/* 对话内设置（接入外部 API） */
+.settings{padding:16px 17px;display:flex;flex-direction:column;gap:10px}
+.settings__label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
+.settings__input{border:1px solid var(--line);border-radius:12px;padding:9px 12px;font-size:14.5px;color:var(--ink);outline:0;background:#fff;font-family:inherit}
+.settings__input:focus{border-color:rgba(49,87,63,.35)}
+.settings__hint{font-size:12.5px;color:var(--muted);margin:0}

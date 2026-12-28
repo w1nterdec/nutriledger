@@ -9,16 +9,13 @@ import { CATEGORY_LABEL, coverageOfItems, type Category } from '../agent/categor
 import { nutritionDate, MEAL_LABEL } from '../agent/mealTime';
 import { analyzeDay, proposePlan, weekCoverage, DAY_GATE_DEFAULT } from '../agent/findings';
 import { Voice } from './Voice';
-import { push } from '../router';
 import { PhotoFlow } from './PhotoFlow';
-import { consentValid, loadAiSettings } from '../ai/config';
+import { consentValid, loadAiSettings, saveAiSettings, validateEndpoint, type AiSettings } from '../ai/config';
+import { PRESETS } from '../agent/byok';
 import { createKeyStore } from '../ai/keyStore';
 
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
-const MAIN_CATEGORIES: readonly Category[] = [
-  'grain_potato', 'vegetable', 'fruit', 'meat_poultry', 'aquatic', 'egg', 'dairy', 'soy_nut', 'fat_oil', 'other',
-];
 
 interface MessageRow {
   id: string;
@@ -56,7 +53,7 @@ interface Snapshot {
   aiReady: boolean;
 }
 
-type View = 'chat' | 'analysis' | 'plan' | 'library' | 'voice' | 'photo';
+type View = 'chat' | 'analysis' | 'plan' | 'library' | 'voice' | 'photo' | 'settings';
 
 function dateLabel(): string {
   const d = new Date();
@@ -232,6 +229,7 @@ export function Chat() {
   if (view === 'analysis') body = <AnalysisBody snap={snap} />;
   if (view === 'plan') body = <PlanBody rows={planRows} onAccept={() => void acceptPlan()} />;
   if (view === 'library') body = <LibraryBody rows={library} />;
+  if (view === 'settings') body = <SettingsBody onBack={() => setView('chat')} />;
 
   return (
     <div class="chat">
@@ -241,7 +239,7 @@ export function Chat() {
           {view === 'library' ? '存储库' : 'nutriledger'}
         </button>
         <span class="chat__date">v1.0.0 · {snap?.aiReady ? '已接模型' : '本地直记'} · {view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
-        <button type="button" class="chat__gear" aria-label="AI 设置（接入外部 API）" onClick={() => push('aisetup')}>
+        <button type="button" class="chat__gear" aria-label="设置（接入外部 API）" onClick={() => setView('settings')}>
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="12" cy="12" r="3.2" />
             <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2.1 2.1M16.9 16.9L19 19M19 5l-2.1 2.1M7.1 16.9L5 19" />
@@ -330,13 +328,14 @@ function placeholderFor(view: View): string {
       return '想改哪一餐…';
     case 'library':
       return '改一条记录…';
+    case 'settings':
+      return '改一条记录…';
     default:
       return '说说你吃了什么…';
   }
 }
 
 function ChatBody({ snap, streamRef }: { snap: Snapshot | null; streamRef: RefObject<HTMLDivElement | null> }) {
-  const [covOpen, setCovOpen] = useState(false);
   return (
     <div class="chat__stream" ref={streamRef}>
       {snap && snap.messages.length === 0 ? <p class="chat__hello">想记什么，直接说。</p> : null}
@@ -349,36 +348,10 @@ function ChatBody({ snap, streamRef }: { snap: Snapshot | null; streamRef: RefOb
         </div>
       ))}
       {snap?.receipt && snap.receipt.ok && snap.receipt.payload ? <ReceiptCard receipt={snap.receipt} /> : null}
-      {snap?.coverage ? (
-        <div class="cov">
-          <button type="button" class="cov__row" onClick={() => setCovOpen((open) => !open)}>
-            <span class="muted">今日品类</span>
-            <b>{snap.coverage.covered} / 10</b>
-            <span class="tag tag--gold">{missingLabels(snap.coverage)}</span>
-          </button>
-          {covOpen ? (
-            <>
-              <div class="chips">
-                {MAIN_CATEGORIES.map((c) => (
-                  <span key={c} class={`chip ${snap.coverage?.coveredList.includes(c) ? 'chip--on' : 'chip--off'}`}>
-                    {CATEGORY_LABEL[c]}
-                  </span>
-                ))}
-              </div>
-              <div class="chat__foot">摄入参考：约 {snap.kcal} kcal</div>
-            </>
-          ) : null}
-        </div>
-      ) : null}
     </div>
   );
 }
 
-function missingLabels(coverage: ReturnType<typeof coverageOfItems>): string {
-  const missing = coverage.missing.filter((c) => c !== 'fat_oil' && c !== 'other');
-  if (missing.length === 0) return '都齐了';
-  return `还差${missing.slice(0, 2).map((c) => CATEGORY_LABEL[c]).join('、')}`;
-}
 
 function ReceiptCard({ receipt }: { receipt: ToolReceipt }) {
   const payload = receipt.payload as ReceiptPayload;
@@ -473,6 +446,92 @@ function LibraryBody({ rows }: { rows: LibraryRow[] }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** AI 设置：填自己的端点与 Key（Key 只进 KeyStore），不碰旧设置页 */
+function SettingsBody({ onBack }: { onBack: () => void }) {
+  const db = getDb();
+  const store = createKeyStore();
+  const [settings, setSettings] = useState<AiSettings | null>(null);
+  const [keyInput, setKeyInput] = useState('');
+  const [status, setStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        setSettings(await loadAiSettings(db));
+      } catch {
+        setSettings(null);
+      }
+    })();
+  }, [db]);
+
+  if (!settings) return <div class="chat__stream"><p class="muted">数据层还没就绪，稍后再来。</p></div>;
+
+  const persist = async (patch: Partial<AiSettings>): Promise<void> => {
+    const next = { ...settings, ...patch };
+    setSettings(next);
+    await saveAiSettings(db, next);
+  };
+
+  const endpointCheck = settings.endpoint ? validateEndpoint(settings.endpoint) : { ok: false, reason: '还没填端点' };
+  const consented = consentValid(settings);
+  const canSaveKey = keyInput.trim().length > 0 && endpointCheck.ok;
+
+  return (
+    <div class="chat__stream">
+      <div class="msg ai">AI 只认菜名和克数，营养数字永远本地算。不接也能用（本地直记）。</div>
+      <section class="card settings">
+        <h3 class="card__title">通道</h3>
+        <div class="chips">
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              class={`chip ${settings.provider === preset.id ? 'chip--on' : ''}`}
+              onClick={() => void persist({
+                provider: preset.id, endpoint: preset.endpoint, model: preset.model,
+                consentedHost: null, consentedModel: null,
+              })}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <label class="settings__label">端点（https）
+          <input class="settings__input" value={settings.endpoint} placeholder="https://主机/v1/chat/completions"
+            onInput={(event) => void persist({ endpoint: (event.target as HTMLInputElement).value })} />
+        </label>
+        {!endpointCheck.ok ? <p class="settings__hint">{endpointCheck.reason}</p> : null}
+        <label className="settings__label">模型 ID
+          <input class="settings__input" value={settings.model} placeholder="如 gpt-4o-mini / qwen-vl-plus"
+            onInput={(event) => void persist({ model: (event.target as HTMLInputElement).value })} />
+        </label>
+        <label className="settings__label">API Key（只存本机 KeyStore）
+          <input class="settings__input" type="password" value={keyInput} placeholder="sk-…"
+            onInput={(event) => setKeyInput((event.target as HTMLInputElement).value)} />
+        </label>
+        <div class="chips">
+          <button type="button" class="chip chip--on" disabled={!canSaveKey}
+            onClick={async () => {
+              await store.write(keyInput);
+              await persist({ consentedHost: new URL(settings.endpoint).host, consentedModel: settings.model });
+              setKeyInput('');
+              setStatus('已保存：Key 在本机，端点与模型已重新同意');
+            }}>
+            保存 Key
+          </button>
+          <button type="button" class="chip"
+            onClick={async () => { await store.clear(); setStatus('本机 Key 已删除'); }}>
+            删除本机 Key
+          </button>
+          <button type="button" class="chip" onClick={onBack}>返回对话</button>
+        </div>
+        {status ? <p className="settings__hint">{status}</p> : null}
+        <p className="settings__hint">当前状态：{consented ? '已接模型，可用拍照/语音识别' : '未接模型，走本地直记'}</p>
+      </section>
     </div>
   );
 }

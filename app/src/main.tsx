@@ -9,7 +9,7 @@ if (!root) {
   throw new Error('#app 容器缺失');
 }
 
-// 首屏无 hash 时补默认路由，保证返回键行为可预期
+// 首屏无 hash 时落到主对话
 if (!window.location.hash) {
   navigate('chat');
 }

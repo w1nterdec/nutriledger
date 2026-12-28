@@ -1,29 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { parseRoute } from './router';
 
-describe('parseRoute', () => {
-  it('空 hash 落到主对话', () => {
+describe('parseRoute（v1：只有主对话一个一级页）', () => {
+  it('空 hash / 未知路径都落到主对话', () => {
     expect(parseRoute('')).toEqual({ key: 'chat', params: [] });
     expect(parseRoute('#')).toEqual({ key: 'chat', params: [] });
     expect(parseRoute('#/')).toEqual({ key: 'chat', params: [] });
-  });
-
-  it('识别五个一级页', () => {
-    for (const key of ['today', 'diary', 'log', 'analysis', 'mine'] as const) {
-      expect(parseRoute(`#/${key}`).key).toBe(key);
-    }
-  });
-
-  it('保留二级参数', () => {
-    expect(parseRoute('#/diary/2026-12-26')).toEqual({
-      key: 'diary',
-      params: ['2026-12-26'],
-    });
-    expect(parseRoute('#/log/search')).toEqual({ key: 'log', params: ['search'] });
-  });
-
-  it('丢弃 query，未知路径回落到主对话且不带参数', () => {
-    expect(parseRoute('#/diary?tab=week')).toEqual({ key: 'diary', params: [] });
     expect(parseRoute('#/nope/x')).toEqual({ key: 'chat', params: [] });
+  });
+
+  it('丢弃 query，参数不进路由', () => {
+    expect(parseRoute('#/chat?tab=week')).toEqual({ key: 'chat', params: [] });
+  });
+
+  it('显式 chat 保留二级参数位', () => {
+    expect(parseRoute('#/chat/2026-12-28')).toEqual({ key: 'chat', params: ['2026-12-28'] });
   });
 });
