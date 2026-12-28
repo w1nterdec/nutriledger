@@ -11,7 +11,7 @@ if (!root) {
 
 // 首屏无 hash 时补默认路由，保证返回键行为可预期
 if (!window.location.hash) {
-  navigate('today');
+  navigate('chat');
 }
 
 render(<App />, root);
