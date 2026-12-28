@@ -17,8 +17,10 @@ import { Privacy } from './pages/Privacy';
 import { Photo } from './pages/Photo';
 import { AiSetup } from './pages/AiSetup';
 import { Onboarding } from './pages/Onboarding';
+import { Chat } from './pages/Chat';
 
 const VIEWS: Record<RouteKey, () => ComponentChildren> = {
+  chat: Chat,
   today: Today,
   diary: Diary,
   log: LogMeal,
@@ -45,11 +47,11 @@ export function App() {
         window.history.back();
         return;
       }
-      if (route.key !== 'today') {
-        navigate('today');
+      if (route.key !== 'chat' && route.key !== 'today') {
+        navigate('chat');
         return;
       }
-      // 今日页：交还给系统退出（注册监听会顶掉默认行为，所以要显式退）
+      // 一级页：交还给系统退出（注册监听会顶掉默认行为，所以要显式退）
       void CapacitorApp.exitApp();
     });
     return () => {
@@ -64,7 +66,7 @@ export function App() {
       for (let i = 0; i < 150 && !cancelled; i += 1) {
         if (state.get().status === 'ready') {
           await installBundledSeed();
-          if (!(await isOnboarded(getDb())) && currentRoute().key === 'today') navigate('onboarding');
+          if (!(await isOnboarded(getDb())) && currentRoute().key === 'chat') navigate('onboarding');
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
@@ -98,7 +100,7 @@ export function App() {
           <View />
         </ErrorBoundary>
       </main>
-      <Dock active={route} />
+      {route !== 'chat' ? <Dock active={route} /> : null}
     </>
   );
 }

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { parseRoute } from './router';
 
 describe('parseRoute', () => {
-  it('空 hash 落到今日', () => {
-    expect(parseRoute('')).toEqual({ key: 'today', params: [] });
-    expect(parseRoute('#')).toEqual({ key: 'today', params: [] });
-    expect(parseRoute('#/')).toEqual({ key: 'today', params: [] });
+  it('空 hash 落到主对话', () => {
+    expect(parseRoute('')).toEqual({ key: 'chat', params: [] });
+    expect(parseRoute('#')).toEqual({ key: 'chat', params: [] });
+    expect(parseRoute('#/')).toEqual({ key: 'chat', params: [] });
   });
 
   it('识别五个一级页', () => {
@@ -22,8 +22,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/log/search')).toEqual({ key: 'log', params: ['search'] });
   });
 
-  it('丢弃 query，未知路径回落到今日且不带参数', () => {
+  it('丢弃 query，未知路径回落到主对话且不带参数', () => {
     expect(parseRoute('#/diary?tab=week')).toEqual({ key: 'diary', params: [] });
-    expect(parseRoute('#/nope/x')).toEqual({ key: 'today', params: [] });
+    expect(parseRoute('#/nope/x')).toEqual({ key: 'chat', params: [] });
   });
 });

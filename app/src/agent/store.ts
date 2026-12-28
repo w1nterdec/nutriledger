@@ -199,7 +199,28 @@ export async function recordsOnDate(db: Db, date: string): Promise<{ id: string;
   return db.all('SELECT * FROM meal_records WHERE local_date = ? AND deleted_at IS NULL', [date]);
 }
 
-export async function searchFoodByName(db: Db, name: string): Promise<{ id: string; name: string; kcal_100: number | null; protein_100: number | null; fat_100: number | null; carb_100: number | null; fiber_100: number | null; sodium_100: number | null; user_modified: number } | null> {
+export interface FoodHit {
+  id: string;
+  name: string;
+  category: string;
+  kcal_100: number | null;
+  protein_100: number | null;
+  fat_100: number | null;
+  carb_100: number | null;
+  fiber_100: number | null;
+  sodium_100: number | null;
+  user_modified: number;
+}
+
+/** 本地候选清单（无模型时的确定性匹配池） */
+export async function listFoodCandidates(db: Db): Promise<{ name: string; category: string }[]> {
+  const rows = await db.all<{ name: string; category: string }>(
+    "SELECT name, category FROM foods WHERE archived = 0 ORDER BY user_modified DESC, pinned DESC LIMIT 500",
+  );
+  return rows;
+}
+
+export async function searchFoodByName(db: Db, name: string): Promise<FoodHit | null> {
   const norm = name.toLowerCase();
   const exact = await db.all(
     `SELECT f.* FROM foods f LEFT JOIN food_aliases a ON a.food_id = f.id
@@ -213,7 +234,7 @@ export async function searchFoodByName(db: Db, name: string): Promise<{ id: stri
       ORDER BY f.user_modified DESC, f.pinned DESC LIMIT 1`,
     [`%${name}%`, `%${name}%`],
   );
-  return (fuzzy[0] as never) ?? null;
+  return (fuzzy[0] as unknown as FoodHit) ?? null;
 }
 
 export async function insertMemoryFact(db: Db, row: {

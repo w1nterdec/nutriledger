@@ -1,6 +1,6 @@
-export type RouteKey = 'today' | 'diary' | 'log' | 'analysis' | 'mine' | 'selfcheck' | 'privacy' | 'photo' | 'aisetup' | 'onboarding';
+export type RouteKey = 'chat' | 'today' | 'diary' | 'log' | 'analysis' | 'mine' | 'selfcheck' | 'privacy' | 'photo' | 'aisetup' | 'onboarding';
 
-export const ROUTES: readonly RouteKey[] = ['today', 'diary', 'log', 'analysis', 'mine', 'selfcheck', 'privacy', 'photo', 'aisetup', 'onboarding'];
+export const ROUTES: readonly RouteKey[] = ['chat', 'today', 'diary', 'log', 'analysis', 'mine', 'selfcheck', 'privacy', 'photo', 'aisetup', 'onboarding'];
 
 export interface RouteDef {
   key: RouteKey;
@@ -23,7 +23,7 @@ export interface Route {
   params: string[];
 }
 
-const DEFAULT_ROUTE: RouteKey = 'today';
+const DEFAULT_ROUTE: RouteKey = 'chat';
 
 /** 纯函数：hash → 路由，供单测与首屏复用 */
 export function parseRoute(hash: string): Route {
