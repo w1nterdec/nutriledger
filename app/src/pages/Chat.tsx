@@ -43,7 +43,12 @@ interface FindingsResult {
   kcalNote: string | null;
 }
 
+type InlineCard =
+  | { kind: 'analysis'; points: WeekPoint[]; validDays: number; findings: string }
+  | { kind: 'plan'; rows: Awaited<ReturnType<typeof proposePlan>> };
+
 interface Snapshot {
+  inline: InlineCard | null;
   messages: MessageRow[];
   coverage: ReturnType<typeof coverageOfItems>;
   kcal: number;
@@ -53,7 +58,7 @@ interface Snapshot {
   aiReady: boolean;
 }
 
-type View = 'chat' | 'analysis' | 'plan' | 'library' | 'voice' | 'photo' | 'settings';
+type View = 'chat' | 'library' | 'voice' | 'photo' | 'settings';
 
 function dateLabel(): string {
   const d = new Date();
@@ -109,7 +114,30 @@ async function load(db: ReturnType<typeof getDb>): Promise<Snapshot> {
   } catch {
     aiReady = false;
   }
-  return { messages, coverage, kcal, receipt, week, findings, aiReady };
+  // 最近的分析/排膳调用 → 对话流内卡片（分析始终以对话形式呈现，不切页）
+  const lastQuery = (await db.all<{ result_json: string | null; created_at: string }>(
+    "SELECT result_json, created_at FROM tool_calls WHERE tool IN ('query_analysis','plan') ORDER BY created_at DESC LIMIT 1",
+  ))[0];
+  let inline: InlineCard | null = null;
+  if (lastQuery?.result_json) {
+    try {
+      const parsed = JSON.parse(lastQuery.result_json) as { payload?: Record<string, unknown> };
+      if (parsed.payload && typeof parsed.payload === 'object' && 'coverage' in parsed.payload) {
+        const f = await analyzeDay(db, today, DAY_GATE_DEFAULT);
+        inline = {
+          kind: 'analysis',
+          points: week,
+          validDays: week.filter((p) => p.valid).length,
+          findings: f.findings.map((x) => x.title).join('；') || '记录还不够完整，先不下缺口结论',
+        };
+      } else {
+        inline = { kind: 'plan', rows: await proposePlan(db, nextDateKey()) };
+      }
+    } catch {
+      inline = null;
+    }
+  }
+  return { inline, messages, coverage, kcal, receipt, week, findings, aiReady };
 }
 
 /** 主对话帧：唯一入口。原文先落库，执行器写记录，卡片只渲染回执与本地汇总。 */
@@ -118,7 +146,6 @@ export function Chat() {
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<View>('chat');
   const [snap, setSnap] = useState<Snapshot | null>(null);
-  const [planRows, setPlanRows] = useState<Awaited<ReturnType<typeof proposePlan>> | null>(null);
   const [library, setLibrary] = useState<LibraryRow[]>([]);
 
   const db = getDb();
@@ -199,14 +226,25 @@ export function Chat() {
     }
   };
 
-  const openAnalysis = async (): Promise<void> => {
+  // 分析：只读查询经执行器，结论与柱图作为对话里的卡片
+  const runAnalysis = async (): Promise<void> => {
+    const receipt = await executeTool(db, {
+      turnId: crypto.randomUUID(), callIndex: 0, tool: 'query_analysis', args: {},
+      conversationId: 'main', clientMsgId: crypto.randomUUID(),
+    });
+    const summary = String(receipt.summary ?? '');
+    await pushAssistant(summary || '分析完成。');
     await refresh();
-    setView('analysis');
   };
 
-  const openPlan = async (): Promise<void> => {
-    setPlanRows(await proposePlan(db, nextDateKey()));
-    setView('plan');
+  // 排膳：提议不落已吃，卡片里点『就这样』才写库
+  const runPlan = async (): Promise<void> => {
+    await executeTool(db, {
+      turnId: crypto.randomUUID(), callIndex: 0, tool: 'plan', args: { date: nextDateKey() },
+      conversationId: 'main', clientMsgId: crypto.randomUUID(),
+    });
+    await pushAssistant('按这周缺的品类排了明天，看看要不要改。');
+    await refresh();
   };
 
   const acceptPlan = async (): Promise<void> => {
@@ -215,7 +253,6 @@ export function Chat() {
       args: { date: nextDateKey(), accept: true }, conversationId: 'main', clientMsgId: crypto.randomUUID(),
     });
     await pushAssistant('排膳已确认，按计划时间提醒。');
-    setView('chat');
     await refresh();
   };
 
@@ -225,9 +262,7 @@ export function Chat() {
   };
 
   let body: ComponentChildren = null;
-  if (view === 'chat') body = <ChatBody snap={snap} streamRef={streamRef} />;
-  if (view === 'analysis') body = <AnalysisBody snap={snap} />;
-  if (view === 'plan') body = <PlanBody rows={planRows} onAccept={() => void acceptPlan()} />;
+  if (view === 'chat') body = <ChatBody snap={snap} streamRef={streamRef} onAcceptPlan={() => void acceptPlan()} />;
   if (view === 'library') body = <LibraryBody rows={library} />;
   if (view === 'settings') body = <SettingsBody onBack={() => setView('chat')} />;
 
@@ -238,7 +273,7 @@ export function Chat() {
           <span class="chat__ring" aria-hidden="true" />
           {view === 'library' ? '存储库' : 'nutriledger'}
         </button>
-        <span class="chat__date">v1.0.0 · {snap?.aiReady ? '已接模型' : '本地直记'} · {view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
+        <span class="chat__date">v1.0.0 · {snap?.aiReady ? '已接模型' : '本地直记'} · {view === 'library' ? '账本' : dateLabel()}</span>
         <button type="button" class="chat__gear" aria-label="设置（接入外部 API）" onClick={() => setView('settings')}>
           <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <circle cx="12" cy="12" r="3.2" />
@@ -259,7 +294,7 @@ export function Chat() {
                 key={chip}
                 type="button"
                 class="chip"
-                onClick={() => (chip === '看看这周' ? void openAnalysis() : chip === '帮我排明天' ? void openPlan() : void send(chip))}
+                onClick={() => (chip === '看看这周' ? void runAnalysis() : chip === '帮我排明天' ? void runPlan() : void send(chip))}
               >
                 {chip}
               </button>
@@ -322,10 +357,6 @@ export function Chat() {
 
 function placeholderFor(view: View): string {
   switch (view) {
-    case 'analysis':
-      return '接着问…';
-    case 'plan':
-      return '想改哪一餐…';
     case 'library':
       return '改一条记录…';
     case 'settings':
@@ -335,7 +366,7 @@ function placeholderFor(view: View): string {
   }
 }
 
-function ChatBody({ snap, streamRef }: { snap: Snapshot | null; streamRef: RefObject<HTMLDivElement | null> }) {
+function ChatBody({ snap, streamRef, onAcceptPlan }: { snap: Snapshot | null; streamRef: RefObject<HTMLDivElement | null>; onAcceptPlan: () => void }) {
   return (
     <div class="chat__stream" ref={streamRef}>
       {snap && snap.messages.length === 0 ? <p class="chat__hello">想记什么，直接说。</p> : null}
@@ -348,6 +379,37 @@ function ChatBody({ snap, streamRef }: { snap: Snapshot | null; streamRef: RefOb
         </div>
       ))}
       {snap?.receipt && snap.receipt.ok && snap.receipt.payload ? <ReceiptCard receipt={snap.receipt} /> : null}
+      {snap?.inline?.kind === 'analysis' ? (
+        <section class="card analysis">
+          <h3 class="card__title">每日品类数</h3>
+          <div class="bars">
+            {snap.inline.points.map((point) => {
+              const height = Math.round((point.covered / Math.max(1, ...snap.inline?.kind === 'analysis' ? snap.inline.points.map((p) => p.covered) : [1])) * 72);
+              const level = point.covered >= 6 ? 'hi' : point.covered >= 4 ? 'mid' : 'low';
+              return (
+                <div class="bar-col" key={point.date}>
+                  <i class={`bar bar--${level}`} style={{ height: `${height}px` }} />
+                  <span>{WEEKDAY[new Date(`${point.date}T12:00:00`).getDay()]?.slice(1) ?? ''}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div class="analysis__foot"><span>有效记录 {snap.inline.validDays} 天</span><span>{snap.inline.findings}</span></div>
+        </section>
+      ) : null}
+      {snap?.inline?.kind === 'plan' ? (
+        <section class="card plan">
+          {(snap.inline.rows ?? []).map((row) => (
+            <div class="plan__row" key={`${row.category}-${row.dish}`}>
+              <span class="plan__meal">{CATEGORY_LABEL[row.category]}</span>
+              <span class="plan__dish">{row.dish}<small>{row.reason}</small></span>
+            </div>
+          ))}
+          <div class="chips" style={{ marginTop: 10 }}>
+            <button type="button" class="chip chip--on" onClick={onAcceptPlan}>就这样</button>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -368,62 +430,7 @@ function ReceiptCard({ receipt }: { receipt: ToolReceipt }) {
   );
 }
 
-function AnalysisBody({ snap }: { snap: Snapshot | null }) {
-  const points = snap?.week ?? [];
-  const max = Math.max(1, ...points.map((p) => p.covered));
-  const validDays = points.filter((p) => p.valid).length;
-  const findings = snap?.findings;
-  return (
-    <div class="chat__stream">
-      <div class="msg ai">
-        {findings && findings.findings.length > 0
-          ? findings.findings.map((f) => f.title).join('；')
-          : '记录还不够完整，先不下缺口结论。'}
-      </div>
-      <section class="card analysis">
-        <h3 class="card__title">每日品类数</h3>
-        <div class="bars">
-          {points.map((point) => {
-            const height = Math.round((point.covered / max) * 72);
-            const level = point.covered >= 6 ? 'hi' : point.covered >= 4 ? 'mid' : 'low';
-            return (
-              <div class="bar-col" key={point.date}>
-                <i class={`bar bar--${level}`} style={{ height: `${height}px` }} />
-                <span>{WEEKDAY[new Date(`${point.date}T12:00:00`).getDay()]?.slice(1) ?? ''}</span>
-              </div>
-            );
-          })}
-        </div>
-        <div class="analysis__foot">
-          <span>有效记录 {validDays} 天</span>
-          <span>估算占比 —</span>
-        </div>
-      </section>
-    </div>
-  );
-}
 
-function PlanBody({ rows, onAccept }: { rows: Awaited<ReturnType<typeof proposePlan>> | null; onAccept: () => void }) {
-  return (
-    <div class="chat__stream">
-      <div class="msg ai">按这周缺的品类排：{rows?.length ? '补上缺口，换着吃。' : '库里的品类够全，随便吃。'}</div>
-      <section class="card plan">
-        {(rows ?? []).map((row) => (
-          <div class="plan__row" key={`${row.category}-${row.dish}`}>
-            <span class="plan__meal">{CATEGORY_LABEL[row.category]}</span>
-            <span class="plan__dish">
-              {row.dish}
-              <small>{row.reason}</small>
-            </span>
-          </div>
-        ))}
-      </section>
-      <div class="chat__chips">
-        <button type="button" class="chip chip--on" onClick={onAccept}>就这样</button>
-      </div>
-    </div>
-  );
-}
 
 function LibraryBody({ rows }: { rows: LibraryRow[] }) {
   return (
