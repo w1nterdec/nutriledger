@@ -1,6 +1,6 @@
 import { getDb } from '../state/app';
-import { useState, useEffect } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+import { useState, useEffect, useRef } from 'preact/hooks';
+import type { ComponentChildren, RefObject } from 'preact';
 import { ingest } from '../agent/runtime';
 import { executeTool, type ToolReceipt } from '../agent/executor';
 import { localParse } from '../agent/localParse';
@@ -9,7 +9,11 @@ import { CATEGORY_LABEL, coverageOfItems, type Category } from '../agent/categor
 import { nutritionDate, MEAL_LABEL } from '../agent/mealTime';
 import { analyzeDay, proposePlan, weekCoverage, DAY_GATE_DEFAULT } from '../agent/findings';
 import { Voice } from './Voice';
+import { push } from '../router';
 import { PhotoFlow } from './PhotoFlow';
+import { consentValid, loadAiSettings } from '../ai/config';
+import { createKeyStore } from '../ai/keyStore';
+
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'] as const;
 const MAIN_CATEGORIES: readonly Category[] = [
@@ -49,6 +53,7 @@ interface Snapshot {
   receipt: ToolReceipt | null;
   week: WeekPoint[];
   findings: FindingsResult | null;
+  aiReady: boolean;
 }
 
 type View = 'chat' | 'analysis' | 'plan' | 'library' | 'voice' | 'photo';
@@ -100,7 +105,14 @@ async function load(db: ReturnType<typeof getDb>): Promise<Snapshot> {
       receipt = null;
     }
   }
-  return { messages, coverage, kcal, receipt, week, findings };
+  let aiReady = false;
+  try {
+    const ai = await loadAiSettings(db);
+    aiReady = consentValid(ai) && (await createKeyStore().read()) !== null;
+  } catch {
+    aiReady = false;
+  }
+  return { messages, coverage, kcal, receipt, week, findings, aiReady };
 }
 
 /** 主对话帧：唯一入口。原文先落库，执行器写记录，卡片只渲染回执与本地汇总。 */
@@ -113,10 +125,36 @@ export function Chat() {
   const [library, setLibrary] = useState<LibraryRow[]>([]);
 
   const db = getDb();
+  const streamRef = useRef<HTMLDivElement | null>(null);
+  const taRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     void load(db).then(setSnap);
   }, [db]);
+
+  // 新消息自动滚到底（仅当已贴近底部，避免抢历史阅读）
+  useEffect(() => {
+    const el = streamRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+    if (nearBottom) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [snap?.messages.length]);
+
+  // 键盘弹起：把 composer 顶到可视区下沿，避免被遮住
+  useEffect(() => {
+    if (!('visualViewport' in window)) return undefined;
+    const vv = window.visualViewport as VisualViewport;
+    const apply = (): void => {
+      document.documentElement.style.setProperty('--kb', `${Math.max(0, window.innerHeight - vv.height - vv.offsetTop)}px`);
+    };
+    apply();
+    vv.addEventListener('resize', apply);
+    vv.addEventListener('scroll', apply);
+    return () => {
+      vv.removeEventListener('resize', apply);
+      vv.removeEventListener('scroll', apply);
+    };
+  }, []);
 
   const refresh = async (): Promise<void> => setSnap(await load(db));
 
@@ -190,7 +228,7 @@ export function Chat() {
   };
 
   let body: ComponentChildren = null;
-  if (view === 'chat') body = <ChatBody snap={snap} />;
+  if (view === 'chat') body = <ChatBody snap={snap} streamRef={streamRef} />;
   if (view === 'analysis') body = <AnalysisBody snap={snap} />;
   if (view === 'plan') body = <PlanBody rows={planRows} onAccept={() => void acceptPlan()} />;
   if (view === 'library') body = <LibraryBody rows={library} />;
@@ -202,7 +240,13 @@ export function Chat() {
           <span class="chat__ring" aria-hidden="true" />
           {view === 'library' ? '存储库' : 'nutriledger'}
         </button>
-        <span class="chat__date">v1.0.0 · {view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
+        <span class="chat__date">v1.0.0 · {snap?.aiReady ? '已接模型' : '本地直记'} · {view === 'library' ? '账本' : view === 'plan' ? '明天' : dateLabel()}</span>
+        <button type="button" class="chat__gear" aria-label="AI 设置（接入外部 API）" onClick={() => push('aisetup')}>
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="3.2" />
+            <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5 5l2.1 2.1M16.9 16.9L19 19M19 5l-2.1 2.1M7.1 16.9L5 19" />
+          </svg>
+        </button>
       </header>
 
       {view === 'voice'
@@ -230,28 +274,19 @@ export function Chat() {
         onSubmit={(event) => {
           event.preventDefault();
           void send(draft);
+          taRef.current?.focus();
         }}
       >
         {view !== 'voice' ? (
           <>
-            <button
-              type="button"
-              class="composer__ic composer__ic--cam"
-              aria-label="拍照"
-              onClick={() => setView('photo')}
-            >
+            <button type="button" class="composer__ic composer__ic--cam" aria-label="拍照" onClick={() => setView('photo')}>
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <rect x="3" y="7" width="18" height="13" rx="3" />
                 <circle cx="12" cy="13.5" r="3.4" />
                 <path d="M8.5 7l1.4-2.4h4.2L15.5 7" />
               </svg>
             </button>
-            <button
-              type="button"
-              class="composer__ic composer__ic--mic"
-              aria-label="语音"
-              onClick={() => setView('voice')}
-            >
+            <button type="button" class="composer__ic composer__ic--mic" aria-label="语音" onClick={() => setView('voice')}>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <rect x="9" y="3" width="6" height="11" rx="3" />
                 <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
@@ -259,12 +294,25 @@ export function Chat() {
             </button>
           </>
         ) : null}
-        <input
+        <textarea
+          ref={taRef}
           class="composer__input"
+          rows={1}
           value={draft}
           placeholder={placeholderFor(view === 'voice' ? 'chat' : view)}
           aria-label="对话输入"
-          onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
+          onInput={(event) => {
+            const target = event.target as HTMLTextAreaElement;
+            setDraft(target.value);
+            target.style.height = 'auto';
+            target.style.height = `${Math.min(target.scrollHeight, 110)}px`;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+              event.preventDefault();
+              void send(draft);
+            }
+          }}
         />
         <button type="submit" class="composer__send" aria-label="发送" disabled={!draft.trim()}>
           ↑
@@ -287,9 +335,10 @@ function placeholderFor(view: View): string {
   }
 }
 
-function ChatBody({ snap }: { snap: Snapshot | null }) {
+function ChatBody({ snap, streamRef }: { snap: Snapshot | null; streamRef: RefObject<HTMLDivElement | null> }) {
+  const [covOpen, setCovOpen] = useState(false);
   return (
-    <div class="chat__stream">
+    <div class="chat__stream" ref={streamRef}>
       {snap && snap.messages.length === 0 ? <p class="chat__hello">想记什么，直接说。</p> : null}
       {snap?.messages.map((row) => (
         <div key={row.id} class={`chat__row chat__row--${row.role}`}>
@@ -301,24 +350,25 @@ function ChatBody({ snap }: { snap: Snapshot | null }) {
       ))}
       {snap?.receipt && snap.receipt.ok && snap.receipt.payload ? <ReceiptCard receipt={snap.receipt} /> : null}
       {snap?.coverage ? (
-        <section class="card chat__coverage">
-          <div class="chat__coverage-head">
+        <div class="cov">
+          <button type="button" class="cov__row" onClick={() => setCovOpen((open) => !open)}>
             <span class="muted">今日品类</span>
+            <b>{snap.coverage.covered} / 10</b>
             <span class="tag tag--gold">{missingLabels(snap.coverage)}</span>
-          </div>
-          <div class="chat__big">
-            <span class="chat__big-n">{snap.coverage.covered}</span>
-            <span class="chat__big-t"> / 10 类</span>
-          </div>
-          <div class="chips">
-            {MAIN_CATEGORIES.map((c) => (
-              <span key={c} class={`chip ${snap.coverage?.coveredList.includes(c) ? 'chip--on' : 'chip--off'}`}>
-                {CATEGORY_LABEL[c]}
-              </span>
-            ))}
-          </div>
-          <div class="chat__foot">摄入参考：约 {snap.kcal} kcal</div>
-        </section>
+          </button>
+          {covOpen ? (
+            <>
+              <div class="chips">
+                {MAIN_CATEGORIES.map((c) => (
+                  <span key={c} class={`chip ${snap.coverage?.coveredList.includes(c) ? 'chip--on' : 'chip--off'}`}>
+                    {CATEGORY_LABEL[c]}
+                  </span>
+                ))}
+              </div>
+              <div class="chat__foot">摄入参考：约 {snap.kcal} kcal</div>
+            </>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
